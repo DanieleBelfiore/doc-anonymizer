@@ -1,4 +1,4 @@
-// Builds the English page site/en/index.html from site/index.html (run by Netlify as the build command).
+// Builds the English pages site/en/index.html and site/en/404.html from their Italian pages in site/ (run by Netlify as the build command).
 // Every element with data-en gets that inner HTML, every data-en-<attribute> replaces <attribute>,
 // and the JSON-LD strings take the English of the same Italian text on the page (or LD_EN below).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -38,7 +38,7 @@ function tags(html) {
 
 export function toEnglish(html) {
   if (/\sdata-en[\w-]*\s*=\s*'/.test(html)) throw new Error('data-en attributes must use double quotes');
-  const site = html.match(/<link rel="canonical" href="([^"]+)"/)[1];
+  const site = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1]; // the 404 page has none
   const list = tags(html);
   const edits = [], english = new Map();
   let inside = -1; // end of the last replaced inner HTML: what is inside is replaced with it
@@ -89,5 +89,5 @@ export function toEnglish(html) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const site = new URL('../site/', import.meta.url);
   mkdirSync(new URL('en/', site), { recursive: true });
-  writeFileSync(new URL('en/index.html', site), toEnglish(readFileSync(new URL('index.html', site), 'utf8')));
+  for (const page of ['index.html', '404.html']) writeFileSync(new URL(`en/${page}`, site), toEnglish(readFileSync(new URL(page, site), 'utf8')));
 }

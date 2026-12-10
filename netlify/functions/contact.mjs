@@ -13,6 +13,8 @@ const WINDOW_MS = 10 * 60_000;
 const DAILY_LIMIT = 30;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digest = text => createHash('sha256').update(text).digest();
+const SITE = 'https://doc-anonymizer.danielebelfiore.dev';
+const REASON = 'Ricevi questa email perché qualcuno ha scritto dal modulo contatti di Doc Anonymizer.';
 
 /** `send(email)` resolves to whether Resend accepted it; `store` keeps the daily count. Tests pass fakes. */
 export function createHandler({ env, send, store, now = Date.now }) {
@@ -71,7 +73,8 @@ export function createHandler({ env, send, store, now = Date.now }) {
       to: synthetic ? ['delivered@resend.dev'] : [env.CONTACT_TO],
       reply_to: email,
       subject: `Doc Anonymizer: messaggio da ${name}`,
-      text: `Nome: ${name}\nEmail: ${email}\n\n${message}`,
+      html: renderEmail(name, email, message),
+      text: `Nome: ${name}\nEmail: ${email}\n\n${message}\n\n${REASON}\nDoc Anonymizer: ${SITE}`,
     });
     if (!sent) return reply(502, 'failed');
     const res = reply(200);
@@ -79,6 +82,50 @@ export function createHandler({ env, send, store, now = Date.now }) {
     if (synthetic) res.headers.set('x-synthetic-test', 'on');
     return res;
   };
+}
+
+const escapeHtml = text =>
+  text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** The branded HTML of the mail to the owner (layout copied from the buy-the-way repo): tables and inline styles, so Gmail and Outlook show it. */
+function renderEmail(name, email, message) {
+  const row = (label, value) =>
+    `<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:#45576a;word-break:break-word;">${label}: <strong style="color:#0b1f33;">${escapeHtml(value)}</strong></p>`;
+  return `<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Doc Anonymizer: messaggio da ${escapeHtml(name)}</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f3f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0b1f33;">
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${escapeHtml(Array.from(message).slice(0, 120).join(''))}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f6f9;">
+      <tr>
+        <td align="center" style="padding:24px 12px;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #d6e0ea;border-radius:12px;">
+            <tr>
+              <td align="center" style="padding:36px 32px 12px;">
+                <img src="${SITE}/email-logo.png" alt="Doc Anonymizer" width="64" height="64" style="display:block;width:64px;height:64px;border:0;outline:none;text-decoration:none;" />
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 32px 32px;">
+                <h1 style="margin:0 0 20px;font-size:24px;line-height:1.3;font-weight:700;color:#0b1f33;text-align:center;">Messaggio da ${escapeHtml(name)}</h1>
+                <p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:#0b1f33;word-break:break-word;">${escapeHtml(message).replace(/\r?\n/g, '<br>')}</p>
+                <hr style="border:0;border-top:1px solid #e4ebf2;margin:0 0 16px;" />
+                ${row('Nome', name)}
+                ${row('Email', email)}
+              </td>
+            </tr>
+          </table>
+          <p style="margin:16px 32px 0;font-size:12px;line-height:1.5;color:#45576a;">${REASON}</p>
+          <p style="margin:6px 0 0;font-size:12px;color:#45576a;"><a href="${SITE}" style="color:#0a72c2;text-decoration:underline;">Doc Anonymizer</a></p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 }
 
 /** The answer for a form posted without JavaScript. */

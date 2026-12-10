@@ -1,4 +1,4 @@
-# The public page: plain files in site/, served as they are, plus site/en/index.html,
+# The public page: plain files in site/, served as they are, plus site/en/index.html and site/en/404.html,
 # generated from site/index.html by scripts/site-en.mjs; and the contact function in netlify/functions/.
 [build]
   publish = "site"
@@ -16,3 +16,9 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
     Strict-Transport-Security = "max-age=31536000"
+
+# Unknown paths under /en/ get the English 404 page (site/404.html serves the others); existing files win, as there is no force.
+[[redirects]]
+  from = "/en/*"
+  to = "/en/404.html"
+  status = 404

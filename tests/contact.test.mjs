@@ -1,6 +1,7 @@
 // The contact form of the public page (netlify/functions/contact.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createHandler } from '../netlify/functions/contact.mjs';
 
 const ENV = { RESEND_API_KEY: 're_test', CONTACT_TO: 'owner@example.com', CONTACT_FROM: 'Doc Anonymizer <doc@example.com>' };
@@ -43,6 +44,29 @@ test('a valid message mails the owner, with reply-to the sender', async () => {
   assert.equal(sent[0].reply_to, 'ada@example.com');
   assert.match(sent[0].subject, /Ada Lovelace/);
   assert.match(sent[0].text, /PDF scansionati/);
+});
+
+test('the mail has an HTML version with the message, the sender and why the owner gets it', async () => {
+  const { handle, sent } = setup();
+  await handle(...post({ message: 'Prima riga\r\nSeconda riga' }));
+  const { html, text } = sent[0];
+  assert.match(html, /Ada Lovelace/);
+  assert.match(html, /ada@example\.com/);
+  assert.match(html, /Prima riga/);
+  assert.match(html, /Seconda riga/);
+  for (const body of [html, text]) assert.match(body, /modulo contatti di Doc Anonymizer/);
+  assert.match(text, /Doc Anonymizer: https:\/\/doc-anonymizer\.danielebelfiore\.dev/);
+  // In the HTML no address is shown as text: links are words.
+  assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /https?:|danielebelfiore\.dev/);
+  // The logo the HTML links to is published with the site.
+  readFileSync(new URL('../site/email-logo.png', import.meta.url));
+});
+
+test('what the sender writes cannot inject HTML into the mail', async () => {
+  const { handle, sent } = setup();
+  await handle(...post({ name: '<b>Ada</b>', message: '<script>alert(1)</script> & "ok"' }));
+  assert.doesNotMatch(sent[0].html, /<script>|<b>Ada/);
+  assert.match(sent[0].html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;ok&quot;/);
 });
 
 test('the honeypot field fakes success and sends nothing', async () => {

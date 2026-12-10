@@ -109,3 +109,14 @@ test('the English page shares the English preview image', () => {
   }
   readFileSync(new URL('../site/og-image-en.jpg', import.meta.url));
 });
+
+test('the 404 page has its English version for unknown paths under /en/, out of the index', () => {
+  const page = read('site/404.html');
+  const english = toEnglish(page);
+  assert.doesNotMatch(english, /\sdata-en/);
+  assert.match(english, /<html lang="en">/);
+  assert.match(english, /Page not found/);
+  assert.match(english, /<a class="btn" href="\/en\/">/);
+  assert.match(page, /<meta name="robots" content="noindex">/);
+  assert.match(read('netlify.toml'), /from = "\/en\/\*"\n\s+to = "\/en\/404.html"\n\s+status = 404/);
+});

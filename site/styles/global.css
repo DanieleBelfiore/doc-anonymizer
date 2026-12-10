@@ -57,6 +57,10 @@ h2 { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.5rem); }
 .hero { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); padding: clamp(40px, 7vh, 96px) var(--m) 0; min-height: calc(100svh - var(--header)); align-items: start; }
 .hero-copy { grid-column: 1 / 7; padding-top: clamp(24px, 8vh, 120px); }
 .lead { margin-top: 36px; font-size: var(--step-lead); line-height: 1.4; max-width: 28ch; }
+.notfound { display: grid; justify-items: center; text-align: center; padding: clamp(80px, 16vh, 160px) var(--m); }
+.notfound-code { color: var(--muted); font-weight: 500; margin-bottom: 12px; }
+.notfound .lead { margin: 20px 0 36px; }
+.notfound .btn:hover .ico { transform: none; }
 .actions { margin-top: 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
 
 /* The live document */
