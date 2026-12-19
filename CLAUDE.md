@@ -51,7 +51,7 @@ The `test` job of `.github/workflows/release.yml` runs both plus the engine test
 - No Tailwind: plain CSS with custom properties.
 - App (`src/`):
   - `src/styles/tokens.css`: custom properties only (colours, spacing, radii, type scale, shadows, motion).
-  - `src/styles/global.css`: reset, base elements, shared utilities (`.glass`, `.btn-primary`, `.btn-secondary`, `.spin`, `.pulse`).
+  - `src/styles/global.css`: reset, base elements, shared utilities (`.panel`, `.btn-primary`, `.btn-secondary`, `.btn-icon`, `.spin`).
   - Both imported once by `src/main.tsx`, before `App`, so component CSS wins ties.
   - Component styles: a `.css` next to each component, imported by it (`src/App.css`).
 - Site (`site/`): `site/styles/tokens.css` plus `site/styles/global.css` (fonts, base, page blocks, reduced motion), linked root-absolute from `site/index.html`.
@@ -112,6 +112,9 @@ No manual tags: every push to `main` runs `.github/workflows/release.yml` (excep
 - Analytics: just-analytics, with the site UUID chosen in advance and set in `site/index.html` (`data-website-id`).
 
 ## Architecture
+
+- `docs/architecture.html`: pieces, flows, data and releases, self-contained and light only. Update it in the same change as any architectural change.
+- `DESIGN.md`: tokens and visual rules of the app and the site, with the known gaps against the shared UI rules.
 
 Four layers communicating via IPC and local HTTP:
 

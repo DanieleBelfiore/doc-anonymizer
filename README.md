@@ -64,6 +64,8 @@ The app uses a hybrid architecture to ensure cross-platform compatibility:
 2.  **Shell**: Electron 45 — also manages a local **Ollama** sidecar process for AI inference.
 3.  **Engine**: A Python 3 sidecar process that extracts text from documents and calls the local AI model to find sensitive data.
 
+Pieces, flows and data in detail: [docs/architecture.html](docs/architecture.html). Visual rules: [DESIGN.md](DESIGN.md).
+
 ---
 
 ## 👩‍💻 For Developers (Building from source)

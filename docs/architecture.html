@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture of Doc Anonymizer</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4C24 8 15 10 7 10v18c0 15 10 26 25 32 15-6 25-17 25-32V10c-8 0-17-2-25-6z' fill='%230A72C2'/%3E%3Cpath d='M32 4v56c15-6 25-17 25-32V10c-8 0-17-2-25-6z' fill='%231F9BDB'/%3E%3Crect x='17' y='21' width='30' height='4' rx='2' fill='%23fff'/%3E%3Crect x='17' y='30' width='30' height='7' rx='1.5' fill='%230B1F33'/%3E%3Crect x='17' y='42' width='20' height='4' rx='2' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  /* Tokens from site/styles/tokens.css */
+  :root {
+    --background: #ffffff; --surface: #f3f6f9; --surface-2: #e4ebf2; --line: #d5dee8;
+    --text: #22384d; --text-strong: #0b1f33; --text-muted: #45576a;
+    --accent: #0a72c2; --accent-soft: #e4ebf2;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --radius-sm: 12px; --radius-md: 16px; --radius-lg: 24px; --radius-xl: 32px;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--background); color: var(--text); font: 400 16px/1.5 var(--sans); }
+  a { color: inherit; }
+  a:focus-visible, .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .page { --gutter: clamp(16px, 4vw, 56px); max-width: 1680px; margin: 0 auto; padding: 48px var(--gutter) 64px; }
+  .meta { font: 500 14px/1.4 var(--sans); color: var(--text-muted); }
+  h1 { font-size: 40px; line-height: 1.1; font-weight: 600; color: var(--text-strong); margin: 16px 0 16px; letter-spacing: -.01em; }
+  h2 { font-size: 26px; line-height: 1.25; font-weight: 600; color: var(--text-strong); margin: 0 0 8px; }
+  h3 { font-size: 17px; line-height: 1.25; font-weight: 600; color: var(--text-strong); margin: 0; }
+  p { margin: 0; }
+  .lede { font-size: 18px; color: var(--text-muted); }
+  section { margin-top: 72px; }
+  .section-intro { color: var(--text-muted); margin-bottom: 32px; }
+
+  /* Header */
+  .brand { display: flex; align-items: center; gap: 12px; color: var(--text-strong); }
+  .brand .mark { width: 37px; height: 40px; }
+  .brand .wordmark { width: auto; height: 30px; }
+  header .meta { margin-top: 40px; }
+
+  /* Diagram */
+  .diagram { position: relative; display: grid; grid-template-columns: minmax(140px, .55fr) 1.7fr .8fr; column-gap: 64px; row-gap: 56px; margin-top: 8px; }
+  .diagram > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  .col-people { justify-content: space-between; padding: 44px 0 0; }
+  .col-external { padding-top: 44px; gap: 40px; }
+  .group { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-lg); padding: 16px; transition: opacity .2s; }
+  .group.netlify { align-self: start; }
+  .group .meta { margin: 0 4px 14px; }
+  .col-label { margin: 0 0 14px; }
+  .node {
+    position: relative; z-index: 2; display: block; text-decoration: none; cursor: pointer;
+    background: var(--background); border: 1px solid var(--line); border-radius: var(--radius-md);
+    padding: 12px 14px; transition: opacity .2s, border-color .2s, transform .2s;
+  }
+  .node + .node { margin-top: 0; }
+  .node-name { display: block; font-weight: 600; color: var(--text-strong); line-height: 1.25; }
+  .node-tag { display: block; margin-top: 4px; font: 400 13px/1.3 var(--sans); color: var(--text-muted); }
+  .node-links { display: none; margin-top: 8px; font-size: 14px; color: var(--text-muted); }
+  .node.person { background: transparent; border-style: dashed; }
+  .ops-label { align-self: center; }
+  .diagram.has-active .node:not(.rel):not(.self) { opacity: .3; }
+  .diagram.has-active .group:not(.rel) { opacity: .55; }
+  .node.self { border-color: var(--text-strong); }
+  .group.rel { border-color: var(--text-strong); }
+  path.edge { fill: none; stroke: var(--text-muted); stroke-width: 1.5; opacity: .55; transition: opacity .2s, stroke .2s; }
+  .diagram.has-active path.edge { opacity: .08; }
+  .diagram.has-active path.edge.hl { opacity: 1; stroke: var(--text-strong); stroke-width: 2; }
+  .ah { fill: var(--text-muted); }
+  .ah-hl { fill: var(--text-strong); }
+  .edge-label {
+    position: absolute; z-index: 3; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+    background: var(--text-strong); color: var(--background); border-radius: 999px; padding: 3px 10px;
+    font: 500 12px/1.3 var(--sans); opacity: 0; transition: opacity .2s;
+  }
+  .edge-label.on { opacity: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 24px; font-size: 14px; color: var(--text-muted); }
+  .note { margin-top: 32px; padding: 16px 20px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+
+  /* Piece cards */
+  .pieces-group + .pieces-group { margin-top: 40px; }
+  .pieces-group > .meta { margin-bottom: 14px; }
+  .pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+  .piece { background: var(--surface); border-radius: var(--radius-lg); padding: 20px; scroll-margin-top: 24px; transition: box-shadow .3s; }
+  .piece:target { box-shadow: 0 0 0 2px var(--accent); }
+  .piece .node-tag { margin: 6px 0 12px; }
+  .piece dl { margin: 16px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 14px; }
+  .piece dt { font: 500 13px/1.9 var(--sans); color: var(--text-muted); }
+  .piece dd { margin: 0; }
+  .piece code { font: 400 13px var(--mono); }
+  .piece p { font-size: 14px; line-height: 1.55; }
+  .piece h3 + p { margin-top: 8px; }
+  .piece p + p { margin-top: 10px; }
+
+  /* Flow and steps */
+  .flow { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; }
+  .step { flex: 1 1 180px; background: var(--surface); border-radius: var(--radius-lg); padding: 20px; }
+  .pill { display: inline-block; font: 500 14px/1 var(--mono); padding: 8px 14px; border-radius: 999px; background: var(--text-strong); color: var(--background); }
+  .step p { margin-top: 12px; font-size: 14px; }
+  .link { flex: 0 1 150px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 8px 12px; font-size: 13px; color: var(--text-muted); }
+  .link::after { content: "→"; font-size: 22px; color: var(--text-strong); line-height: 1; margin-top: 4px; }
+  .envs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+  .env { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px; }
+  .env p { margin-top: 8px; font-size: 14px; }
+  ul.plain { margin: 0; padding-left: 20px; }
+  ul.plain li + li { margin-top: 8px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  footer { margin-top: 80px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-muted); }
+
+  @media (max-width: 900px) {
+    .page { padding-top: 32px; padding-bottom: 48px; }
+    h1 { font-size: 30px; }
+    .diagram { grid-template-columns: 1fr; row-gap: 24px; }
+    .diagram > svg, .edge-label, .ops-label { display: none; }
+    .col-people, .col-external { padding-top: 0; gap: 14px; }
+    .node-links { display: block; }
+    .envs, .two { grid-template-columns: 1fr; }
+    .link { flex-basis: 100%; padding: 8px; }
+    .link::after { content: "↓"; }
+  }
+
+  /* Sticky contents and back-to-top button */
+  html { scroll-behavior: smooth; }
+  .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 56px; margin-top: 56px; }
+  .layout > main > section:first-child { margin-top: 0; }
+  h2[id] { scroll-margin-top: 24px; }
+  .toc { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+  .toc .meta { margin: 0 0 10px 14px; }
+  .toc a { display: block; text-decoration: none; color: var(--text-muted); padding: 7px 12px; border-left: 2px solid var(--line); border-radius: 0 8px 8px 0; line-height: 1.35; transition: color .15s, border-color .15s, background-color .15s; }
+  .toc a:hover { color: var(--text-strong); border-left-color: var(--text-muted); }
+  .toc a.active { color: var(--text-strong); border-left-color: var(--accent); background: var(--surface); font-weight: 500; }
+  .to-top {
+    position: fixed; right: 24px; bottom: 24px; z-index: 20; width: 46px; height: 46px; border-radius: 999px;
+    display: grid; place-items: center; text-decoration: none; background: var(--text-strong); color: var(--background);
+    box-shadow: 0 6px 20px rgb(0 0 0 / .14); opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity .2s, transform .2s, background-color .15s;
+  }
+  .to-top svg { width: 20px; height: 20px; }
+  .to-top.on { opacity: 1; transform: none; pointer-events: auto; }
+  .to-top:hover { background: var(--accent); color: var(--background); }
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 32px; }
+    .layout > main > section:first-child { margin-top: 32px; }
+    h2[id] { scroll-margin-top: 72px; }
+    .toc {
+      top: 0; z-index: 10; max-height: none; flex-direction: row; gap: 6px; overflow-x: auto; scrollbar-width: none;
+      margin: 0 calc(var(--gutter) * -1); padding: 10px var(--gutter); background: var(--background); border-bottom: 1px solid var(--line);
+    }
+    .toc::-webkit-scrollbar { display: none; }
+    .toc .meta { display: none; }
+    .toc a { flex: none; white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+    .toc a.active { border-color: var(--accent); }
+    .to-top { right: 16px; bottom: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .toc a, .to-top { transition: none; }
+  }
+  .piece code { overflow-wrap: anywhere; }
+  .grid-pc, .grid-net { display: grid; gap: 14px; }
+  .grid-pc { grid-template-columns: 1fr 1fr; }
+  .grid-pc > :nth-child(-n+2) { grid-column: 1 / -1; width: 60%; }
+  .grid-net { grid-template-columns: 1fr 1fr; }
+  .grid-net > :nth-child(3) { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .diagram > .group { align-self: start; }
+  @media (min-width: 901px) { .col-people { padding-top: 44px; justify-content: flex-start; } }
+  @media (max-width: 900px) { .grid-pc, .grid-net { grid-template-columns: 1fr; } .grid-net > :nth-child(3) { grid-column: auto; grid-row: auto; } .grid-pc > :nth-child(-n+2) { width: auto; } }
+  .brand .mark { width: 40px; height: 40px; }
+  .brand-name { font-size: 22px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="page" id="top">
+  <header>
+    <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4C24 8 15 10 7 10v18c0 15 10 26 25 32 15-6 25-17 25-32V10c-8 0-17-2-25-6z" fill="#0A72C2"/><path d="M32 4v56c15-6 25-17 25-32V10c-8 0-17-2-25-6z" fill="#1F9BDB"/><rect x="17" y="21" width="30" height="4" rx="2" fill="#fff"/><rect x="17" y="30" width="30" height="7" rx="1.5" fill="#0B1F33"/><rect x="17" y="42" width="20" height="4" rx="2" fill="#fff"/></svg><span class="brand-name">Doc Anonymizer</span></div>
+    <p class="meta">Architecture of the desktop app and the site · updated on 18 December 2026</p>
+    <h1>How Doc Anonymizer is built</h1>
+    <p class="lede">A desktop app that removes personal data from Italian documents without sending them off the computer, plus the site that presents it. This page shows the pieces, how they talk, the data that flows and the main flows. The detailed rules are in <a href="../CLAUDE.md">CLAUDE.md</a>.</p>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Contents"><p class="meta">Contents</p><a href="#schema">The pieces and how they talk</a><a href="#pezzi">Piece by piece</a><a href="#dati">Data</a><a href="#flussi">Main flows</a><a href="#rilasci">Releases</a><a href="#aperto">Known limits</a></nav>
+    <main>
+
+  <section aria-labelledby="schema">
+    <h2 id="schema">The pieces and how they talk</h2>
+    <p class="section-intro">Hover a piece to see who it talks to and why. Click it to open its card further down.</p>
+
+    <div class="diagram" id="diagram">
+      <svg aria-hidden="true">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="ah-hl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-hl" d="M0 0 L10 5 L0 10 z"/></marker>
+        </defs>
+      </svg>
+      <div class="col col-people" data-col="people"></div>
+      <div class="group" data-id="pc"><p class="meta">On the user's computer · offline</p><div class="col grid-pc" data-col="pc"></div></div>
+      <div class="col col-external" data-col="external"></div>
+      <div class="col col-people" data-col="people2"></div>
+      <div class="group" data-id="netlify"><p class="meta">Netlify · presentation site</p><div class="col grid-net" data-col="netlify"></div></div>
+      <div class="col col-external" data-col="external2"></div>
+    </div>
+
+    <div class="legend">
+      <span>Arrows go from the caller to the one that answers.</span>
+      <span>Dashed border: people and programs that are not ours.</span>
+    </div>
+
+    <p class="note">Documents never leave the computer: the AI model runs locally inside Ollama and the Python engine calls it on <code>127.0.0.1</code>. Only two things go over the network: the one-time model download and the version check against GitHub at startup.</p>
+  </section>
+
+  <section aria-labelledby="pezzi">
+    <h2 id="pezzi">Piece by piece</h2>
+    <p class="section-intro">What each piece does, where it lives in the repository and where to read more.</p>
+    <div id="pieces"></div>
+  </section>
+
+  <section aria-labelledby="dati">
+    <h2 id="dati">Data</h2>
+    <p class="section-intro">The app has no database: it works on files and keeps in memory only what one run needs.</p>
+    <div class="pieces">
+      <div class="piece"><h3>Input and output folder</h3><p>The user picks a folder. Its <code>.txt</code>, <code>.docx</code> and <code>.pdf</code> files end up anonymized in a new folder, with the same file names. The originals are never touched.</p></div>
+      <div class="piece"><h3>Entities</h3><p>For each document the model returns a list of texts with their type. Types: <code>PERSON</code>, <code>ADDRESS</code>, <code>PHONE</code>, <code>EMAIL</code>, <code>FISCAL_ID</code>, <code>ORG</code>, <code>DATE_OF_BIRTH</code>, <code>IBAN</code>, <code>ID_DOCUMENT</code>, <code>LICENSE_PLATE</code>.</p><p>The engine finds each text again in the document (tolerant of whitespace), keeps the longest span when two overlap and replaces it with the label of its type (<code>[NAME]</code>, <code>[IBAN]</code>...). In PDFs it covers it with a black box instead.</p></div>
+      <div class="piece"><h3>Messages between engine and app</h3><p>One JSON line per event on stdout: <code>progress</code>, <code>warning</code>, <code>completed</code> or <code>error</code>. The main process forwards them to the interface as IPC events.</p></div>
+      <div class="piece"><h3>Model</h3><p>The name comes from the <code>OLLAMA_MODEL</code> variable (default <code>gemma4:e2b</code>). The model files live in the local Ollama store, outside the app.</p></div>
+      <div class="piece"><h3>Site</h3><p>One stored value only: the daily counter of the form messages, in Netlify Blobs. The message text goes through Resend and the site does not keep it.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="flussi">
+    <h2 id="flussi">Main flows</h2>
+    <p class="section-intro">The three paths that matter, step by step.</p>
+    <div class="pieces">
+      <div class="piece"><h3>First launch</h3><ul class="plain"><li>The main process looks for an Ollama running on <code>127.0.0.1:11434</code>, or starts one.</li><li>The interface calls <code>check-engine</code>: when the model is missing it offers the download.</li><li><code>pull-engine-model</code> downloads the model and sends the progress to the interface.</li></ul></div>
+      <div class="piece"><h3>Anonymizing a folder</h3><ul class="plain"><li>The user picks the folder and starts: <code>start-anonymization</code>.</li><li>The main process starts the engine with the input and output folder.</li><li>For each file the engine extracts the text, asks the model for the entities, adds the safety nets and writes the anonymized copy.</li><li>Every step reaches the interface as a JSON line, then as an event. At the end the user opens the results folder.</li></ul></div>
+      <div class="piece"><h3>Scanned PDF</h3><ul class="plain"><li>When a page has fewer than 10 characters of text and no entity, the engine renders it as an image and reads it with Tesseract in Italian.</li><li>The entities found in that text are covered with boxes on the coordinates of the words.</li><li><code>apply_redactions</code> really removes the data from the file.</li></ul></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="rilasci">
+    <h2 id="rilasci">Releases</h2>
+    <p class="section-intro">Work happens on <code>develop</code>, which runs nothing. A release starts when the owner brings <code>develop</code> to <code>main</code> with a pull request.</p>
+    <div class="flow">
+      <div class="step"><span class="pill">develop</span><p>Daily work, no pipeline.</p></div>
+      <div class="link">PR with tests and typecheck</div>
+      <div class="step"><span class="pill">main</span><p>The version comes from the commit prefixes (<code>next-version.sh</code>). The installers are built on Ubuntu, macOS and Windows, with the compiled engine and the Ollama binary, then the release comes out with its tag.</p></div>
+      <div class="link">same merge</div>
+      <div class="step"><span class="pill">site</span><p><code>site.yml</code> deploys <code>site/</code> to Netlify. Manual rollback with <code>rollback.yml</code>.</p></div>
+    </div>
+    <p class="note">The repository must stay public: macOS and Windows builds are free only on public repositories.</p>
+  </section>
+
+  <section aria-labelledby="aperto">
+    <h2 id="aperto">Known limits</h2>
+    <p class="section-intro">Choices made on purpose, to revisit only if the need changes.</p>
+    <ul class="plain">
+      <li>Italian only: the prompt, the regular expressions and the OCR are built for Italian documents.</li>
+      <li>Detection by the model only, plus the two safety nets. No generic rules for names and companies.</li>
+      <li>A small model on the CPU: a long document takes time and the result can vary a little between two runs.</li>
+    </ul>
+  </section>
+
+    </main>
+  </div>
+
+  <footer>Internal document. Sources: <a href="../CLAUDE.md">CLAUDE.md</a>, the <a href="../README.md">README</a> and the code in the folders named on each card.</footer>
+</div>
+
+<script>
+const NODES = [
+ {
+  "id": "user",
+  "col": "people",
+  "person": true,
+  "name": "User",
+  "tag": "app on Mac, Windows, Linux"
+ },
+ {
+  "id": "visitor",
+  "col": "people2",
+  "person": true,
+  "name": "Visitor",
+  "tag": "browser"
+ },
+ {
+  "id": "ui",
+  "col": "pc",
+  "name": "Interface",
+  "tag": "React 19 · Vite · Electron renderer",
+  "desc": "One screen: it picks the folder to anonymize, shows progress file by file and the warnings, and at the end opens the results folder. It checks that the engine is ready and, when the model is missing, offers to download it with a progress bar.\n\nAt startup it asks GitHub for the latest published version and shows a notice when a newer one exists.",
+  "where": "src/App.tsx",
+  "refs": [
+   [
+    "IPC message types",
+    "../src/electron.d.ts"
+   ]
+  ]
+ },
+ {
+  "id": "main",
+  "col": "pc",
+  "name": "Main process",
+  "tag": "Electron 45 · Node",
+  "desc": "Opens the window, answers the IPC messages of the interface (folder picker, start and cancel, engine status, model download, opening folders and links) and starts the Python engine as a child process.\n\nThe preload exposes only these channels to the interface, with no direct access to Node.",
+  "where": "electron/main.js · electron/preload.js",
+  "refs": [
+   [
+    "Architecture in CLAUDE.md",
+    "../CLAUDE.md"
+   ]
+  ]
+ },
+ {
+  "id": "engine",
+  "col": "pc",
+  "name": "Engine",
+  "tag": "Python · PyInstaller",
+  "desc": "Reads the folder (.txt, .docx, .pdf), extracts the text, asks the model which entities to remove and replaces them with the label of their type, such as [NAME]. In PDFs it covers them with a black box that really removes the text from the file (apply_redactions), and reads scanned pages with Tesseract OCR.\n\nTwo regex safety nets back the model up: the codice fiscale, and a date of birth near its label. It answers the main process only with JSON lines on stdout.",
+  "where": "engine/ · in production resources/bin/engine-bin",
+  "refs": [
+   [
+    "Engine rules",
+    "../CLAUDE.md"
+   ]
+  ]
+ },
+ {
+  "id": "ollama",
+  "col": "pc",
+  "name": "Ollama",
+  "tag": "gemma4:e2b model · CPU only",
+  "desc": "Runs the model locally and answers on http://127.0.0.1:11434. The main process reuses an Ollama that is already running or starts its own, and stops it on quit only if it started it. The installer ships an Ollama binary without the GPU backends.",
+  "where": "electron/ollama.js · resources/bin/ollama",
+  "refs": [
+   [
+    "Ollama sidecar",
+    "../CLAUDE.md"
+   ]
+  ]
+ },
+ {
+  "id": "language",
+  "col": "netlify",
+  "name": "Language",
+  "tag": "Edge Function",
+  "desc": "On / it reads Accept-Language and sends to /en/ whoever prefers English or a language the site does not have. With no header (crawlers) or after a click on the IT/EN switch it keeps the Italian page.",
+  "where": "netlify/edge-functions/language.mjs",
+  "refs": [
+   [
+    "Test",
+    "../tests/language.test.mjs"
+   ]
+  ]
+ },
+ {
+  "id": "contact",
+  "col": "netlify",
+  "name": "Contact form",
+  "tag": "Netlify Function",
+  "desc": "Receives the message of the form and sends it with Resend. Limits: 3 messages per IP in 10 minutes, in memory, and 30 a day overall, with a counter in Netlify Blobs that holds no personal data.",
+  "where": "netlify/functions/contact.mjs",
+  "refs": [
+   [
+    "Test",
+    "../tests/contact.test.mjs"
+   ]
+  ]
+ },
+ {
+  "id": "site",
+  "col": "netlify",
+  "name": "Site",
+  "tag": "static HTML, CSS and JS",
+  "desc": "Presentation page in Italian on /, with the English copy on /en/ generated at build time from the data-en attributes. It holds the installer links, the FAQ and the just-analytics script.",
+  "where": "site/ · scripts/site-en.mjs",
+  "refs": [
+   [
+    "Site in CLAUDE.md",
+    "../CLAUDE.md"
+   ]
+  ]
+ },
+ {
+  "id": "github",
+  "col": "external",
+  "name": "GitHub",
+  "tag": "Releases · Actions",
+  "desc": "Actions run the tests, build the installers for the three systems and publish the release with its tag; they also deploy the site. Releases host the installers and tell the app which version is the latest.",
+  "where": ".github/workflows/",
+  "refs": [
+   [
+    "Release",
+    "../.github/workflows/release.yml"
+   ],
+   [
+    "Site",
+    "../.github/workflows/site.yml"
+   ]
+  ]
+ },
+ {
+  "id": "registry",
+  "col": "external",
+  "name": "Ollama library",
+  "tag": "model download",
+  "desc": "The model comes from here, about 7 GB, downloaded once when the user asks for it. Then it stays in the Ollama model folder.",
+  "where": "ollama.com",
+  "refs": [
+   [
+    "README",
+    "../README.md"
+   ]
+  ]
+ },
+ {
+  "id": "resend",
+  "col": "external2",
+  "name": "Resend",
+  "tag": "email",
+  "desc": "Delivers the contact form messages to the owner, in the product's email layout.",
+  "where": "env RESEND_API_KEY, CONTACT_TO, CONTACT_FROM",
+  "refs": [
+   [
+    "Variables",
+    "../.env.example"
+   ]
+  ]
+ },
+ {
+  "id": "analytics",
+  "col": "external2",
+  "name": "just-analytics",
+  "tag": "site statistics",
+  "desc": "Counts the visits of the site without cookies, with the site id in the data-website-id attribute of the page. The desktop app sends no statistics.",
+  "where": "site/index.html",
+  "refs": [
+   [
+    "Analytics in CLAUDE.md",
+    "../CLAUDE.md"
+   ]
+  ]
+ }
+];
+const GROUPS = {
+ "pc": "User's computer",
+ "netlify": "Netlify"
+};
+const EDGES = [
+ [
+  "user",
+  "ui",
+  "uses the app"
+ ],
+ [
+  "user",
+  "github",
+  "downloads the installer"
+ ],
+ [
+  "ui",
+  "main",
+  "IPC through the preload"
+ ],
+ [
+  "main",
+  "engine",
+  "starts it, JSON lines",
+  true
+ ],
+ [
+  "main",
+  "ollama",
+  "starts and checks"
+ ],
+ [
+  "engine",
+  "ollama",
+  "local HTTP, /api/generate"
+ ],
+ [
+  "ollama",
+  "registry",
+  "model download, once"
+ ],
+ [
+  "ui",
+  "github",
+  "latest version at startup"
+ ],
+ [
+  "visitor",
+  "language",
+  "opens /"
+ ],
+ [
+  "language",
+  "site",
+  "Italian page or /en/"
+ ],
+ [
+  "visitor",
+  "contact",
+  "sends the form"
+ ],
+ [
+  "contact",
+  "resend",
+  "email to the owner"
+ ],
+ [
+  "visitor",
+  "analytics",
+  "visits (script in the site)"
+ ],
+ [
+  "github",
+  "netlify",
+  "deploys the site"
+ ]
+];
+
+const byId = Object.fromEntries(NODES.map(n => [n.id, n]));
+const nameOf = id => byId[id] ? byId[id].name : GROUPS[id];
+console.assert(EDGES.every(([a, b]) => nameOf(a) && nameOf(b)), 'every edge must point at a known piece');
+const neighbours = id => EDGES.flatMap(([a, b]) => a === id ? [b] : b === id ? [a] : []);
+
+const diagram = document.getElementById('diagram');
+const svg = diagram.querySelector('svg');
+const el = id => diagram.querySelector(`[data-id="${id}"]`);
+
+for (const n of NODES) {
+  const card = document.createElement(n.person ? 'div' : 'a');
+  card.className = 'node' + (n.person ? ' person' : '');
+  card.dataset.id = n.id;
+  if (n.person) card.tabIndex = 0; else card.href = '#p-' + n.id;
+  card.innerHTML = `<span class="node-name"></span><span class="node-tag"></span><span class="node-links"></span>`;
+  card.querySelector('.node-name').textContent = n.name;
+  card.querySelector('.node-tag').textContent = n.tag;
+  card.querySelector('.node-links').textContent = 'With: ' + neighbours(n.id).map(nameOf).join(', ');
+  diagram.querySelector(`[data-col="${n.col}"]`).append(card);
+}
+
+const paths = EDGES.map(([, , , bi]) => {
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('class', 'edge');
+  p.dataset.bi = bi ? '1' : '';
+  svg.append(p);
+  return p;
+});
+const labels = EDGES.map(([, , text]) => {
+  const l = document.createElement('span');
+  l.className = 'edge-label';
+  l.textContent = text;
+  diagram.append(l);
+  return l;
+});
+
+function draw() {
+  if (getComputedStyle(svg).display === 'none') return;
+  const box = diagram.getBoundingClientRect();
+  const rect = id => { const r = el(id).getBoundingClientRect(); return { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height }; };
+  const centre = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  // Side of each card an edge leaves from and arrives at
+  const ends = EDGES.map(([a, b]) => {
+    const A = rect(a), B = rect(b), ca = centre(A), cb = centre(B);
+    const dx = cb.x - ca.x, dy = cb.y - ca.y;
+    const sides = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? ['r', 'l'] : ['l', 'r']) : (dy > 0 ? ['b', 't'] : ['t', 'b']);
+    return { A, B, ca, cb, sides };
+  });
+  // Spread edges that share a side so they do not start from the same point
+  const ports = {};
+  ends.forEach((e, i) => {
+    [[EDGES[i][0], e.sides[0], e.cb], [EDGES[i][1], e.sides[1], e.ca]].forEach(([id, side, other], k) => {
+      (ports[id + side] ||= []).push({ i, k, other, side });
+    });
+  });
+  const points = EDGES.map(() => []);
+  for (const list of Object.values(ports)) {
+    const vertical = list[0].side === 'l' || list[0].side === 'r';
+    list.sort((p, q) => vertical ? p.other.y - q.other.y : p.other.x - q.other.x);
+    list.forEach((p, j) => {
+      const r = p.k === 0 ? ends[p.i].A : ends[p.i].B;
+      const t = (j + 1) / (list.length + 1);
+      points[p.i][p.k] = {
+        r: { x: r.x + r.w, y: r.y + r.h * t }, l: { x: r.x, y: r.y + r.h * t },
+        b: { x: r.x + r.w * t, y: r.y + r.h }, t: { x: r.x + r.w * t, y: r.y },
+      }[p.side];
+    });
+  }
+  const normal = { r: [1, 0], l: [-1, 0], b: [0, 1], t: [0, -1] };
+  ends.forEach((e, i) => {
+    const [p0, p3] = points[i];
+    const k = Math.max(28, (e.sides[0] === 'r' || e.sides[0] === 'l' ? Math.abs(p3.x - p0.x) : Math.abs(p3.y - p0.y)) * .45);
+    const [n0, n3] = [normal[e.sides[0]], normal[e.sides[1]]];
+    const p1 = { x: p0.x + n0[0] * k, y: p0.y + n0[1] * k };
+    const p2 = { x: p3.x + n3[0] * k, y: p3.y + n3[1] * k };
+    paths[i].setAttribute('d', `M${p0.x} ${p0.y} C${p1.x} ${p1.y} ${p2.x} ${p2.y} ${p3.x} ${p3.y}`);
+    labels[i].style.left = (p0.x + 3 * p1.x + 3 * p2.x + p3.x) / 8 + 'px';
+    labels[i].style.top = (p0.y + 3 * p1.y + 3 * p2.y + p3.y) / 8 + 'px';
+  });
+  setActive(diagram.dataset.active || null);
+}
+
+function setActive(id) {
+  diagram.dataset.active = id || '';
+  diagram.classList.toggle('has-active', !!id);
+  const rel = new Set(id ? neighbours(id) : []);
+  diagram.querySelectorAll('[data-id]').forEach(n => {
+    n.classList.toggle('self', n.dataset.id === id);
+    n.classList.toggle('rel', rel.has(n.dataset.id));
+  });
+  EDGES.forEach(([a, b], i) => {
+    const on = !!id && (a === id || b === id);
+    paths[i].classList.toggle('hl', on);
+    labels[i].classList.toggle('on', on);
+    const marker = on ? 'url(#ah-hl)' : 'url(#ah)';
+    paths[i].setAttribute('marker-end', marker);
+    if (paths[i].dataset.bi) paths[i].setAttribute('marker-start', marker); else paths[i].removeAttribute('marker-start');
+  });
+}
+
+diagram.querySelectorAll('.node').forEach(n => {
+  n.addEventListener('mouseenter', () => setActive(n.dataset.id));
+  n.addEventListener('focus', () => setActive(n.dataset.id));
+  n.addEventListener('mouseleave', () => setActive(null));
+  n.addEventListener('blur', () => setActive(null));
+});
+new ResizeObserver(draw).observe(diagram);
+document.fonts.ready.then(draw);
+
+// Piece cards, from the same data as the diagram
+const sections = [["On the user's computer", "pc"], ["Netlify", "netlify"], ["External services", "external", "external2"]];
+const piecesEl = document.getElementById('pieces');
+for (const [title, ...cols] of sections) {
+  const group = document.createElement('div');
+  group.className = 'pieces-group';
+  group.innerHTML = `<p class="meta"></p><div class="pieces"></div>`;
+  group.querySelector('.meta').textContent = title;
+  for (const n of NODES.filter(n => cols.includes(n.col))) {
+    const art = document.createElement('article');
+    art.className = 'piece';
+    art.id = 'p-' + n.id;
+    art.innerHTML = `<h3></h3><span class="node-tag"></span><p></p><dl><dt>Where</dt><dd><code></code></dd><dt>Talks to</dt><dd class="with"></dd><dt>Read more</dt><dd class="refs"></dd></dl>`;
+    art.querySelector('h3').textContent = n.name;
+    art.querySelector('.node-tag').textContent = n.tag;
+    // \n\n in desc starts a new paragraph.
+    art.querySelector('p').replaceWith(...n.desc.split('\n\n').map((t) => Object.assign(document.createElement('p'), { textContent: t })));
+    art.querySelector('code').textContent = n.where;
+    art.querySelector('.with').textContent = neighbours(n.id).map(nameOf).join(', ');
+    const refs = art.querySelector('.refs');
+    n.refs.forEach(([label, href], j) => {
+      if (j) refs.append(', ');
+      const a = document.createElement('a');
+      a.href = href;
+      a.textContent = label;
+      refs.append(a);
+    });
+    group.querySelector('.pieces').append(art);
+  }
+  piecesEl.append(group);
+}
+</script>
+<a class="to-top" href="#top" aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a>
+<script>
+  // Contents: marks the section in view; the back-to-top button appears after some scrolling.
+  (() => {
+    const links = [...document.querySelectorAll('.toc a')];
+    const targets = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+    const toTop = document.querySelector('.to-top');
+    let current;
+    const update = () => {
+      let i = 0;
+      targets.forEach((t, j) => { if (t && t.getBoundingClientRect().top < innerHeight * 0.3) i = j; });
+      if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) i = targets.length - 1;
+      if (i !== current) {
+        current = i;
+        links.forEach((a, j) => { a.classList.toggle('active', j === i); a.toggleAttribute('aria-current', j === i); });
+        // On a phone the contents scroll sideways: keep the active entry in view.
+        const bar = links[i].parentElement;
+        if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: links[i].offsetLeft - 16, behavior: 'smooth' });
+      }
+      toTop.classList.toggle('on', scrollY > 600);
+    };
+    addEventListener('scroll', update, { passive: true });
+    update();
+  })();
+</script>
+</body>
+</html>

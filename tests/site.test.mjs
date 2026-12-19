@@ -10,7 +10,7 @@ const head = html.slice(0, html.indexOf('</head>'));
 const body = html.slice(html.indexOf('<body>')).replace(/<!--[\s\S]*?-->/g, '');
 
 // Text that stays the same in both languages: names, the app's own English UI in the mock-ups, file names.
-const SAME = new Set(['Doc Anonymizer', 'GitHub', 'Daniele Belfiore', 'Wi‑Fi', '3 KB', 'Email', 'Website', 'Open source', 'Source Folder', 'Destination Folder', 'Start', 'PDF · DOCX · TXT', 'Processing documents...', 'Current file: contratto_affitto.docx', 'Protect your sensitive data locally.', 'Ready to anonymize', 'Configure your folder paths to start processing your documents securely.', 'gemma4:e2b · local engine ready', 'LinkedIn']);
+const SAME = new Set(['Doc Anonymizer', 'GitHub', 'Daniele Belfiore', 'Wi‑Fi', '3 KB', 'Email', 'Website', 'Open source', 'Source folder', 'Destination folder', 'Start', 'PDF · DOCX · TXT', 'Processing documents…', 'Current file: contratto_affitto.docx', 'Redact personal data from your documents without anything leaving this computer', 'Ready to anonymize', 'Choose a source and a destination folder, then start', 'gemma4:e2b · local engine ready', 'LinkedIn']);
 const isFile = (t) => /^[\w.]+\.(pdf|docx|txt)$/.test(t);
 const VOID = new Set(['img', 'input', 'br', 'meta', 'link', 'source', 'hr']);
 

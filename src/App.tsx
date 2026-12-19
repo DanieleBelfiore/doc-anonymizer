@@ -8,12 +8,14 @@ import
   Play,
   CircleCheck,
   LoaderCircle,
-  FileText,
   ExternalLink,
   TriangleAlert,
   CircleX,
   Cpu,
-  Download
+  Download,
+  FolderOpen,
+  ArrowLeft,
+  X
 } from 'lucide-react';
 
 type EngineState = 'checking' | 'starting' | 'needs_model' | 'downloading' | 'ready' | 'error';
@@ -140,7 +142,7 @@ function App()
   {
     setEngineState('downloading');
     setEngineError(null);
-    setPullStatus('Starting download...');
+    setPullStatus('Starting download…');
     setPullPercentage(0);
 
     const pullHandler = window.electronAPI.onEnginePullProgress((data) =>
@@ -228,23 +230,23 @@ function App()
       <main className="app__main">
         <header className="app__header">
           <h1 className="app__title">Doc Anonymizer</h1>
-          <p className="app__subtitle">Protect your sensitive data locally.</p>
+          <p className="app__subtitle">Redact personal data from your documents without anything leaving this computer</p>
         </header>
 
         <div className="folders">
           {/* Input Folder */}
           <div
             onClick={handleSelectInput}
-            className="glass folder-card"
+            className="panel folder-card"
           >
             <div className="folder-card__head">
-              <FolderInput className="folder-card__icon" size={24} />
-              <h2 className="folder-card__title">Source Folder</h2>
+              <FolderInput className="folder-card__icon" size={20} />
+              <h2 className="folder-card__title">Source folder</h2>
             </div>
             <div className="folder-card__field">
               <input
                 type="text"
-                placeholder="Select input folder..."
+                placeholder="Choose a folder"
                 className="folder-card__input"
                 value={inputPath}
                 readOnly
@@ -260,16 +262,16 @@ function App()
           {/* Output Folder */}
           <div
             onClick={handleSelectOutput}
-            className="glass folder-card"
+            className="panel folder-card"
           >
             <div className="folder-card__head">
-              <FolderOutput className="folder-card__icon folder-card__icon--out" size={24} />
-              <h2 className="folder-card__title">Destination Folder</h2>
+              <FolderOutput className="folder-card__icon" size={20} />
+              <h2 className="folder-card__title">Destination folder</h2>
             </div>
             <div className="folder-card__field">
               <input
                 type="text"
-                placeholder="Select output folder..."
+                placeholder="Choose a folder"
                 className="folder-card__input"
                 value={outputPath}
                 readOnly
@@ -287,26 +289,31 @@ function App()
           <div className="alert alert--page">
             <CircleX size={16} />
             <span>{errorMessage}</span>
-            <button onClick={() => setErrorMessage(null)} className="alert__close">✕</button>
+            <button onClick={() => setErrorMessage(null)} className="alert__close" aria-label="Close"><X size={16} /></button>
           </div>
         )}
 
         {/* Status Area */}
-        <div className="glass status">
+        <div className="panel status">
           {status === 'idle' && (
             <>
-              <div className="status__icon status__icon--idle pulse">
-                <FileText size={40} />
+              {/* The logo's idea: a page whose middle line is blacked out */}
+              <div className="sheet" aria-hidden="true">
+                <span className="sheet__line"></span>
+                <span className="sheet__line sheet__line--redacted"></span>
+                <span className="sheet__line sheet__line--short"></span>
+                <span className="sheet__line"></span>
+                <span className="sheet__line sheet__line--redacted sheet__line--short"></span>
               </div>
               <h3 className="status__title">Ready to anonymize</h3>
               <p className="status__text">
-                Configure your folder paths to start processing your documents securely.
+                Choose a source and a destination folder, then start
               </p>
 
               {(engineState === 'checking' || engineState === 'starting') && (
                 <div className="engine-note">
                   <LoaderCircle size={16} className="spin" />
-                  Starting local AI engine...
+                  Starting the local AI engine…
                 </div>
               )}
 
@@ -325,13 +332,13 @@ function App()
               {engineState === 'downloading' && (
                 <div className="pull">
                   <div className="pull__head">
-                    <span className="pull__status">{pullStatus || 'Downloading...'}</span>
+                    <span className="pull__status">{pullStatus || 'Downloading…'}</span>
                     <span className="pull__pct">{pullPercentage}%</span>
                   </div>
                   <div className="progress">
                     <div
                       className="progress__bar"
-                      style={{ width: `${pullPercentage}%` }}
+                      style={{ transform: `scaleX(${pullPercentage / 100})` }}
                     ></div>
                   </div>
                 </div>
@@ -368,16 +375,16 @@ function App()
                 <div className="processing__info">
                   <h3 className="processing__title">
                     <LoaderCircle className="spin processing__spinner" size={20} />
-                    Processing documents...
+                    Processing documents…
                   </h3>
-                  <p className="processing__file">Current file: {currentFile || 'Initializing...'}</p>
+                  <p className="processing__file">Current file: {currentFile || 'Getting ready…'}</p>
                 </div>
                 <span className="processing__pct">{progress}%</span>
               </div>
               <div className="progress progress--lg">
                 <div
-                  className="progress__bar progress__bar--glow"
-                  style={{ width: `${progress}%` }}
+                  className="progress__bar"
+                  style={{ transform: `scaleX(${progress / 100})` }}
                 ></div>
               </div>
               <div className="processing__actions">
@@ -386,7 +393,7 @@ function App()
                 </button>
               </div>
               <p className="processing__note">
-                <Shield size={12} /> 100% Local Processing. Your documents never leave your computer.
+                <Shield size={12} /> 100% local processing: your documents never leave your computer
               </p>
             </div>
           )}
@@ -396,9 +403,9 @@ function App()
               <div className="status__icon status__icon--done">
                 <CircleCheck size={44} />
               </div>
-              <h3 className="status__title status__title--done">Done!</h3>
+              <h3 className="status__title status__title--done">Documents anonymized</h3>
               <p className="status__text status__text--done">
-                All documents have been processed in the destination folder.
+                The anonymized copies are in the destination folder
               </p>
               {warnings.length > 0 && (
                 <div className="warnings">
@@ -414,12 +421,12 @@ function App()
                 </div>
               )}
               <div className="done__actions">
-                <button onClick={reset} className="btn-secondary">Go Back</button>
+                <button onClick={reset} className="btn-secondary btn-icon"><ArrowLeft size={16} /> Back</button>
                 <button
                   onClick={() => window.electronAPI.openFolder(outputPath)}
-                  className="btn-primary"
+                  className="btn-primary btn-icon"
                 >
-                  Open Folder
+                  <FolderOpen size={16} /> Open folder
                 </button>
               </div>
             </div>
@@ -433,7 +440,7 @@ function App()
               onClick={() => window.electronAPI.openExternal('https://github.com/DanieleBelfiore/doc-anonymizer/releases/latest')}
               className="update-link"
             >
-              <ExternalLink size={10} /> New version available: v{newVersion}
+              <ExternalLink size={12} /> New version available: v{newVersion}
             </button>
           )}
         </footer>
