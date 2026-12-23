@@ -22,8 +22,10 @@ export function createHandler({ env, send, store, now = Date.now }) {
   const recent = new Map();
   const limited = ip => {
     const times = (recent.get(ip) ?? []).filter(t => now() - t < WINDOW_MS);
+    // A refused attempt is not counted, so it does not extend the wait.
+    if (times.length >= LIMIT) return true;
     recent.set(ip, [...times, now()]);
-    return times.length >= LIMIT;
+    return false;
   };
   // shortcut: read then write, so simultaneous requests can pass the cap by a few; fine for a contact form.
   const overDailyCap = async () => {
@@ -38,10 +40,10 @@ export function createHandler({ env, send, store, now = Date.now }) {
   return async (req, context) => {
     if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
     const json = req.headers.get('accept')?.includes('application/json');
-    const reply = (status, error) =>
-      json ? Response.json(error ? { error } : { ok: true }, { status }) : page(status, error);
-
     let form;
+    const reply = (status, error) =>
+      json ? Response.json(error ? { error } : { ok: true }, { status }) : page(status, error, form?.get('lang') === 'en');
+
     try {
       form = await req.formData();
     } catch {
@@ -128,16 +130,19 @@ function renderEmail(name, email, message) {
 </html>`;
 }
 
+// The same texts as CONTACT_TEXT in site/main.js, Italian then English.
+const ANSWERS = {
+  ok: ['Messaggio inviato. Ti rispondo appena posso.', 'Message sent. I’ll get back to you as soon as I can.'],
+  invalid: ['Controlla nome, email e messaggio, poi riprova.', 'Check your name, email and message, then try again.'],
+  limited: ['Troppi messaggi: riprova più tardi.', 'Too many messages: try again later.'],
+  failed: ['Invio non riuscito: riprova più tardi.', 'Sending failed: try again later.'],
+};
+
 /** The answer for a form posted without JavaScript. */
-function page(status, error) {
-  const text = !error
-    ? 'Messaggio inviato. Ti rispondo appena posso.'
-    : error === 'invalid'
-      ? 'Controlla nome, email e messaggio, poi riprova.'
-      : error === 'limited'
-        ? 'Troppi messaggi: riprova più tardi.'
-        : 'Invio non riuscito: riprova più tardi.';
-  const html = `<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doc Anonymizer</title><body style="font:18px/1.55 -apple-system,sans-serif;max-width:32em;margin:15vh auto;padding:0 24px;color:#0b1f33;background:#f3f6f9"><p>${text}</p><p><a href="/">Torna al sito</a></p></body></html>`;
+function page(status, error = 'ok', english = false) {
+  const text = ANSWERS[error][english ? 1 : 0];
+  const [lang, home, back] = english ? ['en', '/en/', 'Back to the site'] : ['it', '/', 'Torna al sito'];
+  const html = `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Doc Anonymizer</title><body style="font:18px/1.55 -apple-system,sans-serif;max-width:32em;margin:15vh auto;padding:0 24px;color:#0b1f33;background:#f3f6f9"><p>${text}</p><p><a href="${home}">${back}</a></p></body></html>`;
   return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 

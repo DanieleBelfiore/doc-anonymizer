@@ -52,7 +52,7 @@
    "url": "https://doc-anonymizer.danielebelfiore.dev/",
    "description": "App gratuita e open source per macOS, Windows e Linux: trova e oscura i dati personali nei documenti italiani (PDF, DOCX, TXT) con un’IA che gira offline.",
    "applicationCategory": "UtilitiesApplication",
-   "operatingSystem": "macOS 11+, Windows 10/11, Linux (64-bit)",
+   "operatingSystem": "macOS 14+ (Apple Silicon), Windows 10 22H2+ / 11 (x64), Linux (x64, Ubuntu 26.04+)",
    "fileFormat": [
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -115,7 +115,7 @@
      "name": "Che computer serve?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Windows 10 o 11, macOS 11 o successivo, oppure un Linux a 64 bit. Servono 8 GB di RAM (16 consigliati) e circa 10 GB liberi su disco. Va bene qualsiasi processore a 64 bit, anche Apple Silicon. La scheda video non serve."
+      "text": "Un Mac con chip Apple (M1 o successivo) e macOS 14 o successivo. Oppure un PC a 64 bit con processore Intel o AMD e Windows 11, Windows 10 (versione 22H2) o un Linux recente, da Ubuntu 26.04 in poi. Servono 8 GB di RAM (16 consigliati) e circa 10 GB liberi su disco. La scheda video non serve. I Mac con processore Intel non sono supportati."
      }
     },
     {
@@ -123,7 +123,7 @@
      "name": "Quanto ci mette?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Qualche secondo a pagina su un computer recente. Dipende dal processore: il modello lavora sulla CPU."
+      "text": "Qualche secondo a pagina su un computer recente. Su Windows e Linux il modello lavora sulla CPU, sui Mac usa anche la parte grafica del chip Apple."
      }
     },
     {
@@ -131,7 +131,7 @@
      "name": "Trova proprio tutto?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Trova molto, ma non è infallibile: è un modello piccolo che lavora in locale. Codice fiscale e data di nascita hanno un controllo in più basato su regole fisse. Prima di condividere un documento delicato, dagli comunque un’occhiata."
+      "text": "Trova molto, ma non è infallibile: è un modello piccolo che lavora in locale. Codice fiscale, IBAN, email e data di nascita hanno un controllo in più basato su regole fisse. Prima di condividere un documento delicato, dagli comunque un’occhiata."
      }
     },
     {
@@ -147,7 +147,7 @@
      "name": "Anche i PDF scansionati?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Sì. Se una pagina non contiene testo, l’app la legge con l’OCR in italiano e oscura le parole direttamente nell’immagine."
+      "text": "Sì. Se una pagina è un’immagine o ne contiene di grandi, l’app la legge con l’OCR in italiano e oscura le parole direttamente nell’immagine."
      }
     },
     {
@@ -180,7 +180,7 @@
 <link rel="stylesheet" href="/styles/global.css">
 <script>document.documentElement.classList.add('js')</script>
 <!-- Visits go to just-analytics; data-domains leaves out local runs and deploy previews. -->
-<script defer src="https://just-analytics.danielebelfiore.dev/script.js" data-website-id="e41690d2-9172-4dd2-b1fb-d9b35f4cc206" data-domains="doc-anonymizer.danielebelfiore.dev"></script>
+<script async src="https://just-analytics.danielebelfiore.dev/script.js" data-website-id="e41690d2-9172-4dd2-b1fb-d9b35f4cc206" data-domains="doc-anonymizer.danielebelfiore.dev"></script>
 <script defer src="/main.js"></script>
 </head>
 <body>
@@ -342,7 +342,7 @@
     <ul class="notes notes-r">
       <li><button type="button" data-part="start"><b data-en="Ten kinds of data">Dieci tipi di dato</b><span data-en="Names, addresses, phone numbers, emails, tax codes and VAT numbers, organizations, dates of birth, IBANs, ID documents, license plates.">Nomi, indirizzi, telefoni, email, codici fiscali e partite IVA, enti, date di nascita, IBAN, documenti, targhe.</span></button></li>
       <li><button type="button" data-part="formats"><b data-en="PDFs that are really clean">PDF ripuliti davvero</b><span data-en="The text under the black bar is removed from the file, not just covered. Scans go through OCR.">Il testo sotto la barra nera viene tolto dal file, non solo coperto. Le scansioni passano dall’OCR.</span></button></li>
-      <li><button type="button" data-part="local"><b data-en="AI on your computer">IA sul tuo computer</b><span data-en="A 7.2 GB model, downloaded once. It runs on the CPU, no graphics card needed.">Un modello da 7,2 GB, scaricato una volta. Gira sulla CPU, senza scheda video.</span></button></li>
+      <li><button type="button" data-part="local"><b data-en="AI on your computer">IA sul tuo computer</b><span data-en="A 7.2 GB model, downloaded once. No graphics card needed.">Un modello da 7,2 GB, scaricato una volta. La scheda video non serve.</span></button></li>
     </ul>
   </div>
 </section>
@@ -351,11 +351,11 @@
   <h2 id="faq-h" data-reveal data-en="Questions">Domande</h2>
   <div class="tiles">
     <details name="faq" data-reveal open><summary data-en="Is it really offline?">È davvero offline?</summary><p data-en="Yes, as far as your documents go. The app only goes online for two things that have nothing to do with them: downloading the AI model the first time and checking for a new version at startup.">Sì, per i documenti. L’app va in rete solo per due cose che non li riguardano: scaricare il modello di IA la prima volta e controllare all’avvio se esiste una versione nuova.</p></details>
-    <details name="faq" data-reveal><summary data-en="What computer do I need?">Che computer serve?</summary><p data-en="Windows 10 or 11, macOS 11 or later, or 64-bit Linux. You need 8 GB of RAM (16 recommended) and about 10 GB of free disk space. Any 64-bit processor works, Apple Silicon included. You don’t need a graphics card.">Windows 10 o 11, macOS 11 o successivo, oppure un Linux a 64 bit. Servono 8 GB di RAM (16 consigliati) e circa 10 GB liberi su disco. Va bene qualsiasi processore a 64 bit, anche Apple Silicon. La scheda video non serve.</p></details>
-    <details name="faq" data-reveal><summary data-en="How long does it take?">Quanto ci mette?</summary><p data-en="A few seconds per page on a recent computer. It depends on the processor, since the model runs on the CPU.">Qualche secondo a pagina su un computer recente. Dipende dal processore: il modello lavora sulla CPU.</p></details>
-    <details name="faq" data-reveal><summary data-en="Does it catch everything?">Trova proprio tutto?</summary><p data-en="It catches a lot, but it isn’t infallible: it’s a small model running locally. Tax codes and dates of birth get an extra check based on fixed rules. Before you share a sensitive document, look it over anyway.">Trova molto, ma non è infallibile: è un modello piccolo che lavora in locale. Codice fiscale e data di nascita hanno un controllo in più basato su regole fisse. Prima di condividere un documento delicato, dagli comunque un’occhiata.</p></details>
+    <details name="faq" data-reveal><summary data-en="What computer do I need?">Che computer serve?</summary><p data-en="A Mac with an Apple chip (M1 or later) and macOS 14 or later. Or a 64-bit PC with an Intel or AMD processor and Windows 11, Windows 10 (version 22H2) or a recent Linux, from Ubuntu 26.04 on. You need 8 GB of RAM (16 recommended) and about 10 GB of free disk space. You don’t need a graphics card. Macs with an Intel processor aren’t supported.">Un Mac con chip Apple (M1 o successivo) e macOS 14 o successivo. Oppure un PC a 64 bit con processore Intel o AMD e Windows 11, Windows 10 (versione 22H2) o un Linux recente, da Ubuntu 26.04 in poi. Servono 8 GB di RAM (16 consigliati) e circa 10 GB liberi su disco. La scheda video non serve. I Mac con processore Intel non sono supportati.</p></details>
+    <details name="faq" data-reveal><summary data-en="How long does it take?">Quanto ci mette?</summary><p data-en="A few seconds per page on a recent computer. On Windows and Linux the model runs on the CPU, on Macs it also uses the graphics part of the Apple chip.">Qualche secondo a pagina su un computer recente. Su Windows e Linux il modello lavora sulla CPU, sui Mac usa anche la parte grafica del chip Apple.</p></details>
+    <details name="faq" data-reveal><summary data-en="Does it catch everything?">Trova proprio tutto?</summary><p data-en="It catches a lot, but it isn’t infallible: it’s a small model running locally. Tax codes, IBANs, emails and dates of birth get an extra check based on fixed rules. Before you share a sensitive document, look it over anyway.">Trova molto, ma non è infallibile: è un modello piccolo che lavora in locale. Codice fiscale, IBAN, email e data di nascita hanno un controllo in più basato su regole fisse. Prima di condividere un documento delicato, dagli comunque un’occhiata.</p></details>
     <details name="faq" data-reveal><summary data-en="Does it work with English documents?">Funziona con documenti in inglese?</summary><p data-en="It’s built for Italian: the model’s instructions and the automatic checks are written for Italian documents and formats. Results in other languages haven’t been tested.">È pensato per l’italiano: le istruzioni al modello e i controlli automatici sono scritti per documenti e formati italiani. Su altre lingue i risultati non sono stati verificati.</p></details>
-    <details name="faq" data-reveal><summary data-en="Scanned PDFs too?">Anche i PDF scansionati?</summary><p data-en="Yes. If a page has no text, the app reads it with Italian OCR and redacts the words right in the image.">Sì. Se una pagina non contiene testo, l’app la legge con l’OCR in italiano e oscura le parole direttamente nell’immagine.</p></details>
+    <details name="faq" data-reveal><summary data-en="Scanned PDFs too?">Anche i PDF scansionati?</summary><p data-en="Yes. If a page is an image, or has large ones, the app reads it with Italian OCR and redacts the words right in the image.">Sì. Se una pagina è un’immagine o ne contiene di grandi, l’app la legge con l’OCR in italiano e oscura le parole direttamente nell’immagine.</p></details>
     <details name="faq" data-reveal><summary data-en="I have another question">Ho un’altra domanda</summary><p data-en="Write to me through the &lt;a href=&quot;#contatti&quot; data-contact&gt;contact form&lt;/a&gt; and I’ll reply by email as soon as I can.">Scrivimi dal <a href="#contatti" data-contact>modulo di contatto</a>: ti rispondo per email appena posso.</p></details>
     <details name="faq" data-reveal><summary data-en="How much does it cost?">Quanto costa?</summary><p data-en="Nothing. Doc Anonymizer is open source under the MIT license. The app downloads the AI model on first launch.">Niente. Doc Anonymizer è open source con licenza MIT. Il modello di IA si scarica dall’app al primo avvio.</p></details>
   </div>
@@ -365,7 +365,7 @@
   <div class="flank flank-pic" aria-hidden="true"><img src="/assets/archivio-pescia-verticale.jpg" width="894" height="1400" alt="" loading="lazy" decoding="async"></div>
   <div class="cta-main">
     <h2 id="cta-h" data-reveal data-en="Download Doc Anonymizer">Scarica Doc Anonymizer</h2>
-    <p data-reveal data-en="For macOS (.dmg), Windows (.exe) and Linux (.AppImage). On first launch it downloads the 7.2 GB AI model, then works offline.">Per macOS (.dmg), Windows (.exe) e Linux (.AppImage). Al primo avvio scarica il modello di IA da 7,2 GB, poi lavora senza rete.</p>
+    <p data-reveal data-en="For Macs with an Apple chip (.dmg), Windows (.exe) and Linux (.AppImage). On first launch it downloads the 7.2 GB AI model, then works offline.">Per Mac con chip Apple (.dmg), Windows (.exe) e Linux (.AppImage). Al primo avvio scarica il modello di IA da 7,2 GB, poi lavora senza rete.</p>
     <a class="btn btn-light" href="https://github.com/DanieleBelfiore/doc-anonymizer/releases/latest" data-reveal><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></svg><span data-en="Get the latest version">Vai all’ultima versione</span></a>
   </div>
   <div class="flank flank-color" aria-hidden="true"></div>
@@ -395,6 +395,8 @@
     <label><span data-en="Name">Nome</span><input name="name" required maxlength="100" autocomplete="name"></label>
     <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
     <label><span data-en="Message">Messaggio</span><textarea name="message" rows="5" required maxlength="3000"></textarea></label>
+    <!-- The language of the answer page without JavaScript. -->
+    <input type="hidden" name="lang" value="it" data-en-value="en">
     <!-- Only bots fill this in. -->
     <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
     <p class="status" id="contact-status" role="status" aria-live="polite"></p>

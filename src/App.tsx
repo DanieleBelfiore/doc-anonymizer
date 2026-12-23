@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import './App.css';
+import type { RunResult } from './electron';
 import
 {
   Shield,
   FolderInput,
   FolderOutput,
   Play,
+  RotateCw,
   CircleCheck,
   LoaderCircle,
   ExternalLink,
@@ -20,6 +22,10 @@ import
 
 type EngineState = 'checking' | 'starting' | 'needs_model' | 'downloading' | 'ready' | 'error';
 
+// Electron puts the name of the IPC channel before the reason.
+const reasonOf = (e: unknown) =>
+  e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : '';
+
 function App()
 {
   const [inputPath, setInputPath] = useState('');
@@ -29,10 +35,12 @@ function App()
   const [status, setStatus] = useState<'idle' | 'processing' | 'done'>('idle');
   const [version, setVersion] = useState('');
   const [newVersion, setNewVersion] = useState<string | null>(null);
+  const [result, setResult] = useState<RunResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<Array<{ file: string; error: string }>>([]);
+  const [warnings, setWarnings] = useState<Array<{ file: string; error: string; written?: boolean }>>([]);
 
   const [engineState, setEngineState] = useState<EngineState>('checking');
+  const [engineTry, setEngineTry] = useState(0);
   const [engineModel, setEngineModel] = useState('');
   const [engineError, setEngineError] = useState<string | null>(null);
   const [pullStatus, setPullStatus] = useState('');
@@ -48,7 +56,7 @@ function App()
 
     const warningHandler = window.electronAPI.onWarning((data) =>
     {
-      setWarnings((prev) => [...prev, { file: data.file, error: data.error }]);
+      setWarnings((prev) => [...prev, { file: data.file, error: data.error, written: data.written }]);
     });
 
     // Check for version and updates
@@ -130,13 +138,22 @@ function App()
       {
         if (cancelled) return;
         setEngineState('error');
-        setEngineError(e instanceof Error ? e.message : 'Failed to reach the local AI engine.');
+        setEngineError(reasonOf(e) || 'Failed to reach the local AI engine.');
       }
     };
 
     poll();
     return () => { cancelled = true; };
-  }, []);
+  }, [engineTry]);
+
+  // Also after a failed download: the checks bring the download offer back.
+  const handleRetryEngine = () =>
+  {
+    setEngineState('starting');
+    setEngineError(null);
+    window.electronAPI.startEngine();
+    setEngineTry((n) => n + 1);
+  };
 
   const handleDownloadModel = async () =>
   {
@@ -161,7 +178,8 @@ function App()
     } catch (e)
     {
       setEngineState('error');
-      setEngineError(e instanceof Error ? e.message : 'Model download failed.');
+      const reason = reasonOf(e);
+      setEngineError(reason ? `Model download failed: ${reason}` : 'Model download failed.');
     } finally
     {
       window.electronAPI.offEnginePullProgress(pullHandler);
@@ -192,17 +210,23 @@ function App()
     setWarnings([]);
     setStatus('processing');
     setProgress(0);
+    setCurrentFile('');
 
     try
     {
-      await window.electronAPI.startAnonymization({ inputPath, outputPath });
+      setResult(await window.electronAPI.startAnonymization({ inputPath, outputPath }));
       setStatus('done');
     } catch (error)
     {
-      const msg = error instanceof Error ? error.message : 'An error occurred during processing.';
+      const msg = reasonOf(error) || 'An error occurred during processing.';
       setStatus('idle');
       // User-initiated cancel isn't an error — reset quietly.
-      if (!msg.includes('cancelled')) setErrorMessage(msg);
+      if (msg !== 'cancelled')
+      {
+        setErrorMessage(msg);
+        // The engine may have died, or the model may be gone: check both again.
+        handleRetryEngine();
+      }
     }
   };
 
@@ -218,6 +242,14 @@ function App()
     setWarnings([]);
     setErrorMessage(null);
   };
+
+  const skipped = warnings.filter((w) => !w.written);
+  const toCheck = warnings.filter((w) => w.written);
+  const toCheckFiles = new Set(toCheck.map((w) => w.file)).size;
+  const warningGroups = [
+    { title: `${skipped.length} file${skipped.length > 1 ? 's' : ''} skipped`, items: skipped },
+    { title: `${toCheckFiles} file${toCheckFiles > 1 ? 's' : ''} to check`, items: toCheck },
+  ].filter((g) => g.items.length > 0);
 
   return (
     <div className="app">
@@ -348,6 +380,9 @@ function App()
                 <div className="alert alert--engine">
                   <CircleX size={16} />
                   <span>{engineError || 'Local AI engine unavailable.'}</span>
+                  <button onClick={handleRetryEngine} className="btn-secondary btn-icon alert__retry">
+                    <RotateCw size={16} /> Try again
+                  </button>
                 </div>
               )}
 
@@ -398,36 +433,38 @@ function App()
             </div>
           )}
 
-          {status === 'done' && (
+          {status === 'done' && result && (
             <div className="done">
-              <div className="status__icon status__icon--done">
-                <CircleCheck size={44} />
+              <div className={`status__icon ${result.done > 0 ? 'status__icon--done' : 'status__icon--none'}`}>
+                {result.done > 0 ? <CircleCheck size={44} /> : <TriangleAlert size={44} />}
               </div>
-              <h3 className="status__title status__title--done">Documents anonymized</h3>
+              <h3 className="status__title status__title--done">{result.title}</h3>
               <p className="status__text status__text--done">
-                The anonymized copies are in the destination folder
+                {result.done > 0 ? 'The anonymized copies are in the destination folder' : 'Every file was skipped'}
               </p>
-              {warnings.length > 0 && (
-                <div className="warnings">
+              {warningGroups.map((group) => (
+                <div key={group.title} className="warnings">
                   <div className="warnings__head">
                     <TriangleAlert size={14} />
-                    {warnings.length} file{warnings.length > 1 ? 's' : ''} skipped
+                    {group.title}
                   </div>
                   <ul className="warnings__list">
-                    {warnings.map((w, i) => (
+                    {group.items.map((w, i) => (
                       <li key={i} className="warnings__item"><span className="warnings__file">{w.file}</span>: {w.error}</li>
                     ))}
                   </ul>
                 </div>
-              )}
+              ))}
               <div className="done__actions">
                 <button onClick={reset} className="btn-secondary btn-icon"><ArrowLeft size={16} /> Back</button>
-                <button
-                  onClick={() => window.electronAPI.openFolder(outputPath)}
-                  className="btn-primary btn-icon"
-                >
-                  <FolderOpen size={16} /> Open folder
-                </button>
+                {result.done > 0 && (
+                  <button
+                    onClick={() => window.electronAPI.openFolder(outputPath)}
+                    className="btn-primary btn-icon"
+                  >
+                    <FolderOpen size={16} /> Open folder
+                  </button>
+                )}
               </div>
             </div>
           )}

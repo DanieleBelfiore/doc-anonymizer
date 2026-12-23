@@ -140,9 +140,12 @@
 }
 
 .alert svg { flex-shrink: 0; }
+/* A reason can hold a long path: it wraps, so the button stays inside. */
+.alert span { min-width: 0; overflow-wrap: anywhere; }
 .alert--page { margin-bottom: var(--space-4); flex-shrink: 0; }
-.alert--engine { margin-bottom: var(--space-8); max-width: var(--width-sm); }
+.alert--engine { text-align: left; margin-bottom: var(--space-8); max-width: var(--width-sm); }
 
+.alert__retry { flex-shrink: 0; margin-left: auto; }
 .alert__close { margin-left: auto; color: var(--color-red-400); }
 
 @media (hover: hover) {
@@ -192,6 +195,7 @@
 .sheet__line--short { width: 60%; }
 .sheet__line--redacted { background-color: var(--color-redaction); }
 .status__icon--done { margin-inline: auto; background-color: var(--color-emerald-100); color: var(--color-emerald-600); }
+.status__icon--none { margin-inline: auto; background-color: var(--color-amber-50); color: var(--color-amber-600); }
 
 .status__title {
   margin-bottom: var(--space-2);
@@ -419,11 +423,7 @@
 
 .warnings__list > :not(:last-child) { margin-block-end: var(--space-1); }
 
-.warnings__item {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.warnings__item { overflow-wrap: anywhere; }
 
 .warnings__file { font-weight: var(--weight-medium); }
 

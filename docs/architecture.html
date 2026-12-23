@@ -88,6 +88,7 @@
   .piece p { font-size: 14px; line-height: 1.55; }
   .piece h3 + p { margin-top: 8px; }
   .piece p + p { margin-top: 10px; }
+  .piece ul.plain { margin-top: 8px; font-size: 14px; line-height: 1.55; }
 
   /* Flow and steps */
   .flow { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; }
@@ -162,6 +163,13 @@
   .diagram > .group { align-self: start; }
   @media (min-width: 901px) { .col-people { padding-top: 44px; justify-content: flex-start; } }
   @media (max-width: 900px) { .grid-pc, .grid-net { grid-template-columns: 1fr; } .grid-net > :nth-child(3) { grid-column: auto; grid-row: auto; } .grid-pc > :nth-child(-n+2) { width: auto; } }
+  .states .step { flex: 1 1 108px; padding: 14px 9px; }
+  .states .pill { font-size: 13px; padding: 7px 9px; }
+  .states .link { flex: 0 1 70px; padding: 8px 3px; }
+  .states + .states { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+  .states-title { margin: 32px 0 14px; }
+  .section-intro + .states-title { margin-top: 0; }
+  @media (max-width: 900px) { .states .step, .states .link { flex-basis: 100%; } }
   .brand .mark { width: 40px; height: 40px; }
   .brand-name { font-size: 22px; font-weight: 600; }
 </style>
@@ -170,13 +178,13 @@
 <div class="page" id="top">
   <header>
     <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4C24 8 15 10 7 10v18c0 15 10 26 25 32 15-6 25-17 25-32V10c-8 0-17-2-25-6z" fill="#0A72C2"/><path d="M32 4v56c15-6 25-17 25-32V10c-8 0-17-2-25-6z" fill="#1F9BDB"/><rect x="17" y="21" width="30" height="4" rx="2" fill="#fff"/><rect x="17" y="30" width="30" height="7" rx="1.5" fill="#0B1F33"/><rect x="17" y="42" width="20" height="4" rx="2" fill="#fff"/></svg><span class="brand-name">Doc Anonymizer</span></div>
-    <p class="meta">Architecture of the desktop app and the site · updated on 18 December 2026</p>
+    <p class="meta">Architecture of the desktop app and the site · updated on 22 December 2026</p>
     <h1>How Doc Anonymizer is built</h1>
-    <p class="lede">A desktop app that removes personal data from Italian documents without sending them off the computer, plus the site that presents it. This page shows the pieces, how they talk, the data that flows and the main flows. The detailed rules are in <a href="../CLAUDE.md">CLAUDE.md</a>.</p>
+    <p class="lede">A desktop app that removes personal data from Italian documents without sending them off the computer, plus the site that presents it. This page shows the pieces, how they talk, the data that flows, the main flows and the states of the app. How the product must behave, limits included, is in <a href="specifications.md">specifications.md</a>, what to do when it breaks in <a href="runbook.md">runbook.md</a>, how to work on the code in <a href="../CLAUDE.md">CLAUDE.md</a>.</p>
   </header>
 
   <div class="layout">
-    <nav class="toc" aria-label="Contents"><p class="meta">Contents</p><a href="#schema">The pieces and how they talk</a><a href="#pezzi">Piece by piece</a><a href="#dati">Data</a><a href="#flussi">Main flows</a><a href="#rilasci">Releases</a><a href="#aperto">Known limits</a></nav>
+    <nav class="toc" aria-label="Contents"><p class="meta">Contents</p><a href="#schema">The pieces and how they talk</a><a href="#pezzi">Piece by piece</a><a href="#dati">Data</a><a href="#flussi">Main flows</a><a href="#stati">States of the app</a><a href="#rilasci">Releases</a></nav>
     <main>
 
   <section aria-labelledby="schema">
@@ -191,7 +199,7 @@
         </defs>
       </svg>
       <div class="col col-people" data-col="people"></div>
-      <div class="group" data-id="pc"><p class="meta">On the user's computer · offline</p><div class="col grid-pc" data-col="pc"></div></div>
+      <div class="group" data-id="pc"><p class="meta">On the user's computer</p><div class="col grid-pc" data-col="pc"></div></div>
       <div class="col col-external" data-col="external"></div>
       <div class="col col-people" data-col="people2"></div>
       <div class="group" data-id="netlify"><p class="meta">Netlify · presentation site</p><div class="col grid-net" data-col="netlify"></div></div>
@@ -216,45 +224,75 @@
     <h2 id="dati">Data</h2>
     <p class="section-intro">The app has no database: it works on files and keeps in memory only what one run needs.</p>
     <div class="pieces">
-      <div class="piece"><h3>Input and output folder</h3><p>The user picks a folder. Its <code>.txt</code>, <code>.docx</code> and <code>.pdf</code> files end up anonymized in a new folder, with the same file names. The originals are never touched.</p></div>
-      <div class="piece"><h3>Entities</h3><p>For each document the model returns a list of texts with their type. Types: <code>PERSON</code>, <code>ADDRESS</code>, <code>PHONE</code>, <code>EMAIL</code>, <code>FISCAL_ID</code>, <code>ORG</code>, <code>DATE_OF_BIRTH</code>, <code>IBAN</code>, <code>ID_DOCUMENT</code>, <code>LICENSE_PLATE</code>.</p><p>The engine finds each text again in the document (tolerant of whitespace), keeps the longest span when two overlap and replaces it with the label of its type (<code>[NAME]</code>, <code>[IBAN]</code>...). In PDFs it covers it with a black box instead.</p></div>
-      <div class="piece"><h3>Messages between engine and app</h3><p>One JSON line per event on stdout: <code>progress</code>, <code>warning</code>, <code>completed</code> or <code>error</code>. The main process forwards them to the interface as IPC events.</p></div>
-      <div class="piece"><h3>Model</h3><p>The name comes from the <code>OLLAMA_MODEL</code> variable (default <code>gemma4:e2b</code>). The model files live in the local Ollama store, outside the app.</p></div>
-      <div class="piece"><h3>Site</h3><p>One stored value only: the daily counter of the form messages, in Netlify Blobs. The message text goes through Resend and the site does not keep it.</p></div>
+      <div class="piece"><h3>Input and output folder</h3><p>The user picks two folders. The engine reads the supported files of the first and writes the anonymized copies in the second, with the same names. It only reads the originals.</p><p>Formats and rules: <a href="specifications.md#5-anonymizing-a-folder">specifications, section 5</a>.</p></div>
+      <div class="piece"><h3>Entities</h3><p><code>detect</code> gets from the model a list of <code>{text, type}</code>, with no positions.</p><p><code>locate</code> finds each text again in the document, adds the safety nets, joins the spans that overlap and gives <code>Entity</code> objects: start, end, type, score. It also returns what it could not remove, which becomes a warning.</p><p>Types and labels: <a href="specifications.md#6-what-is-personal-data">specifications, section 6</a>.</p></div>
+      <div class="piece"><h3>Messages between engine and app</h3><p>One JSON line per event on stdout: <code>started</code>, <code>progress</code>, <code>warning</code>, <code>completed</code> or <code>error</code>. <code>engine-run.js</code> reads them:</p><ul class="plain"><li><code>started</code> and <code>progress</code> reach the interface as <code>progress-update</code>, <code>warning</code> as <code>warning-update</code>;</li><li>a <code>warning</code> with <code>written: true</code> is about a copy that exists and needs a look, without it the file was skipped;</li><li><code>completed</code> and <code>error</code> close the <code>start-anonymization</code> call, with the count of done and skipped files or with the error.</li></ul></div>
+      <div class="piece"><h3>Model</h3><p>The name comes from the <code>OLLAMA_MODEL</code> variable (default <code>gemma4:e2b</code>). The model files live in the local Ollama store, outside the app: removing the app leaves them there.</p></div>
+      <div class="piece"><h3>Site</h3><p>One stored value: key <code>daily</code> of the Blobs store <code>contact-messages</code>, with the day and the count of the messages. The message itself goes to Resend and the site does not keep it.</p></div>
     </div>
   </section>
 
   <section aria-labelledby="flussi">
     <h2 id="flussi">Main flows</h2>
-    <p class="section-intro">The three paths that matter, step by step.</p>
+    <p class="section-intro">The paths that matter, step by step.</p>
     <div class="pieces">
-      <div class="piece"><h3>First launch</h3><ul class="plain"><li>The main process looks for an Ollama running on <code>127.0.0.1:11434</code>, or starts one.</li><li>The interface calls <code>check-engine</code>: when the model is missing it offers the download.</li><li><code>pull-engine-model</code> downloads the model and sends the progress to the interface.</li></ul></div>
-      <div class="piece"><h3>Anonymizing a folder</h3><ul class="plain"><li>The user picks the folder and starts: <code>start-anonymization</code>.</li><li>The main process starts the engine with the input and output folder.</li><li>For each file the engine extracts the text, asks the model for the entities, adds the safety nets and writes the anonymized copy.</li><li>Every step reaches the interface as a JSON line, then as an event. At the end the user opens the results folder.</li></ul></div>
-      <div class="piece"><h3>Scanned PDF</h3><ul class="plain"><li>When a page has fewer than 10 characters of text and no entity, the engine renders it as an image and reads it with Tesseract in Italian.</li><li>The entities found in that text are covered with boxes on the coordinates of the words.</li><li><code>apply_redactions</code> really removes the data from the file.</li></ul></div>
+      <div class="piece"><h3>First launch</h3><ul class="plain"><li>The main process looks for an Ollama running on <code>127.0.0.1:11434</code>, or starts one.</li><li>The interface calls <code>check-engine</code>: when the model is missing it offers the download.</li><li><code>pull-engine-model</code> asks Ollama to download the model (<code>/api/pull</code>) and sends the progress to the interface as <code>engine-pull-progress</code>.</li></ul></div>
+      <div class="piece"><h3>Anonymizing a folder</h3><ul class="plain"><li>The user picks the two folders (<code>select-folder</code>) and starts: <code>start-anonymization</code>.</li><li>The main process starts the engine with the two folders, and the address of Ollama and the model in the environment.</li><li>The engine checks that Ollama and the model are there, or stops with one error.</li><li>For each file the engine extracts all the text, hidden parts included, asks the model for the entities one part at a time, adds the safety nets and writes the anonymized copy.</li><li>Every step reaches the interface as a JSON line, then as an event. The interface and a system window show the result, both with a button to open the folder when there are copies.</li></ul></div>
+      <div class="piece"><h3>Scanned PDF</h3><ul class="plain"><li>The engine renders the page as an image and reads it with Tesseract in Italian, next to the text the page already has. When: <a href="specifications.md#7-the-anonymized-copy">specifications, section 7</a>.</li><li>The finds of every page are looked for in all of them, then covered with boxes on the coordinates of the words.</li><li><code>apply_redactions</code> really removes the data from the file, image included.</li></ul></div>
+      <div class="piece"><h3>Contact form</h3><ul class="plain"><li><code>site/main.js</code> posts the form to <code>/api/contact</code>. Without JavaScript the browser posts it and the function answers with a page.</li><li>The function drops bots, then checks the limit per address, the fields, the configuration and the daily counter in Blobs.</li><li>Resend mails the owner, with the visitor as the reply address.</li><li>With the test token the same path ends at Resend's test address: the deploy uses it as its last step.</li></ul></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="stati">
+    <h2 id="stati">States of the app</h2>
+    <p class="section-intro">The interface holds two states: <code>engineState</code> for the local AI engine, <code>status</code> for the run. "Start" needs the first to be <code>ready</code>. What the user reads in each: specifications, sections <a href="specifications.md#4-local-ai-engine">4</a> and <a href="specifications.md#5-anonymizing-a-folder">5</a>.</p>
+    <p class="meta states-title">Local AI engine</p>
+    <div class="flow states">
+      <div class="step"><span class="pill">checking</span><p>First question to Ollama. It can also lead straight to <code>needs_model</code> or <code>ready</code>.</p></div>
+      <div class="link">no answer yet</div>
+      <div class="step"><span class="pill">starting</span><p>Asks again every second.</p></div>
+      <div class="link">answers, no model</div>
+      <div class="step"><span class="pill">needs_model</span><p>Offers the download.</p></div>
+      <div class="link">click on download</div>
+      <div class="step"><span class="pill">downloading</span><p>Shows the progress.</p></div>
+      <div class="link">model saved</div>
+      <div class="step"><span class="pill">ready</span><p>A run can start.</p></div>
+    </div>
+    <div class="flow states">
+      <div class="step"><span class="pill">starting</span><p>Also straight to <code>ready</code>, when the model is there.</p></div>
+      <div class="link">too many tries</div>
+      <div class="step"><span class="pill">error</span><p>Also from <code>downloading</code>, when the download fails.</p></div>
+      <div class="link">"Try again"</div>
+      <div class="step"><span class="pill">starting</span><p><code>start-engine</code>, then the checks from the beginning.</p></div>
+    </div>
+    <p class="meta states-title">Run</p>
+    <div class="flow states">
+      <div class="step"><span class="pill">idle</span><p>Folders, engine messages, "Start".</p></div>
+      <div class="link">"Start"</div>
+      <div class="step"><span class="pill">processing</span><p>Progress, current file, "Cancel".</p></div>
+      <div class="link">run ended</div>
+      <div class="step"><span class="pill">done</span><p>Result, skipped files, files to check.</p></div>
+      <div class="link">"Back"</div>
+      <div class="step"><span class="pill">idle</span><p>Same folders.</p></div>
+    </div>
+    <div class="flow states">
+      <div class="step"><span class="pill">processing</span><p>Copies already written stay.</p></div>
+      <div class="link">"Cancel" or an error</div>
+      <div class="step"><span class="pill">idle</span><p>After an error it shows the message, and the engine goes back to <code>starting</code>.</p></div>
     </div>
   </section>
 
   <section aria-labelledby="rilasci">
     <h2 id="rilasci">Releases</h2>
-    <p class="section-intro">Work happens on <code>develop</code>, which runs nothing. A release starts when the owner brings <code>develop</code> to <code>main</code> with a pull request.</p>
+    <p class="section-intro">Work happens on <code>develop</code>, where a push runs nothing. A pull request to <code>main</code> runs the tests, its merge releases. App and site go out separately, each only when its own files changed.</p>
     <div class="flow">
-      <div class="step"><span class="pill">develop</span><p>Daily work, no pipeline.</p></div>
-      <div class="link">PR with tests and typecheck</div>
-      <div class="step"><span class="pill">main</span><p>The version comes from the commit prefixes (<code>next-version.sh</code>). The installers are built on Ubuntu, macOS and Windows, with the compiled engine and the Ollama binary, then the release comes out with its tag.</p></div>
-      <div class="link">same merge</div>
-      <div class="step"><span class="pill">site</span><p><code>site.yml</code> deploys <code>site/</code> to Netlify. Manual rollback with <code>rollback.yml</code>.</p></div>
+      <div class="step"><span class="pill">develop</span><p>Daily work.</p></div>
+      <div class="link">PR: tests, plus typecheck for the app</div>
+      <div class="step"><span class="pill">main: app</span><p><code>release.yml</code>. The version comes from the commit prefixes (<code>next-version.sh</code>). The installers are built on Ubuntu, macOS and Windows, with the compiled engine (Tesseract inside) and the Ollama binary. When all three are ready the GitHub release comes out with its tag, and with the notes of <code>docs/releases/</code> when that version has them.</p></div>
+      <div class="link">same merge, separate workflow</div>
+      <div class="step"><span class="pill">main: site</span><p><code>site.yml</code> generates <code>/en/</code>, checks the Netlify variables, deploys pages and functions, then sends a test message through the form. It can also be started by hand, on <code>main</code> only.</p></div>
     </div>
-    <p class="note">The repository must stay public: macOS and Windows builds are free only on public repositories.</p>
-  </section>
-
-  <section aria-labelledby="aperto">
-    <h2 id="aperto">Known limits</h2>
-    <p class="section-intro">Choices made on purpose, to revisit only if the need changes.</p>
-    <ul class="plain">
-      <li>Italian only: the prompt, the regular expressions and the OCR are built for Italian documents.</li>
-      <li>Detection by the model only, plus the two safety nets. No generic rules for names and companies.</li>
-      <li>A small model on the CPU: a long document takes time and the result can vary a little between two runs.</li>
-    </ul>
+    <p class="note">Commit prefixes, branches and why the repository stays public: "Release" in <a href="../CLAUDE.md#release">CLAUDE.md</a>. Going back to an earlier version of the site (<code>rollback.yml</code>) or of the app: <a href="runbook.md">runbook.md</a>.</p>
   </section>
 
     </main>
@@ -284,7 +322,7 @@ const NODES = [
   "col": "pc",
   "name": "Interface",
   "tag": "React 19 · Vite · Electron renderer",
-  "desc": "One screen: it picks the folder to anonymize, shows progress file by file and the warnings, and at the end opens the results folder. It checks that the engine is ready and, when the model is missing, offers to download it with a progress bar.\n\nAt startup it asks GitHub for the latest published version and shows a notice when a newer one exists.",
+  "desc": "One screen: it picks the source and destination folders, shows progress file by file, and at the end the skipped files, the ones to check and the button that opens the copies. It checks that the engine is ready and, when the model is missing, offers to download it with a progress bar.\n\nAt startup it asks GitHub for the latest published version and shows a notice when a newer one exists.",
   "where": "src/App.tsx",
   "refs": [
    [
@@ -298,8 +336,8 @@ const NODES = [
   "col": "pc",
   "name": "Main process",
   "tag": "Electron 45 · Node",
-  "desc": "Opens the window, answers the IPC messages of the interface (folder picker, start and cancel, engine status, model download, opening folders and links) and starts the Python engine as a child process.\n\nThe preload exposes only these channels to the interface, with no direct access to Node.",
-  "where": "electron/main.js · electron/preload.js",
+  "desc": "Opens the window, answers the IPC messages of the interface (folder picker, start and cancel, engine status and restart, model download, app version, opening folders and links), runs the Python engine and Ollama as child processes and shows the system window at the end of a run.\n\nThe preload exposes only these channels to the interface, with no direct access to Node.",
+  "where": "electron/main.js · electron/preload.js · electron/engine-run.js",
   "refs": [
    [
     "Architecture in CLAUDE.md",
@@ -312,11 +350,15 @@ const NODES = [
   "col": "pc",
   "name": "Engine",
   "tag": "Python · PyInstaller",
-  "desc": "Reads the folder (.txt, .docx, .pdf), extracts the text, asks the model which entities to remove and replaces them with the label of their type, such as [NAME]. In PDFs it covers them with a black box that really removes the text from the file (apply_redactions), and reads scanned pages with Tesseract OCR.\n\nTwo regex safety nets back the model up: the codice fiscale, and a date of birth near its label. It answers the main process only with JSON lines on stdout.",
+  "desc": "processor.py walks the folder, extracts the text of each format and writes the copy: labels such as [NAME] in TXT and DOCX, black boxes that really remove the text in PDFs. It reads scanned pages with Tesseract OCR, which is packed inside the binary.\n\nanonymizer.py holds the prompt, asks the model what to remove and backs it up with regex safety nets. llm_client.py is the HTTP client of Ollama.\n\nIt runs once per folder and answers the main process only with JSON lines on stdout.",
   "where": "engine/ · in production resources/bin/engine-bin",
   "refs": [
    [
-    "Engine rules",
+    "Detection rules",
+    "specifications.md#6-what-is-personal-data"
+   ],
+   [
+    "Engine code notes",
     "../CLAUDE.md"
    ]
   ]
@@ -325,10 +367,14 @@ const NODES = [
   "id": "ollama",
   "col": "pc",
   "name": "Ollama",
-  "tag": "gemma4:e2b model · CPU only",
-  "desc": "Runs the model locally and answers on http://127.0.0.1:11434. The main process reuses an Ollama that is already running or starts its own, and stops it on quit only if it started it. The installer ships an Ollama binary without the GPU backends.",
+  "tag": "gemma4:e2b model",
+  "desc": "Runs the model locally and answers on http://127.0.0.1:11434. The main process reuses an Ollama that is already running or starts its own, and stops only the one it started.\n\nThe installers carry their own Ollama. The Windows and Linux ones leave out the CUDA and ROCm files, so it runs on the CPU. The macOS one is complete, and there Ollama uses the graphics chip through Metal.",
   "where": "electron/ollama.js · resources/bin/ollama",
   "refs": [
+   [
+    "Startup and states",
+    "specifications.md#4-local-ai-engine"
+   ],
    [
     "Ollama sidecar",
     "../CLAUDE.md"
@@ -340,9 +386,13 @@ const NODES = [
   "col": "netlify",
   "name": "Language",
   "tag": "Edge Function",
-  "desc": "On / it reads Accept-Language and sends to /en/ whoever prefers English or a language the site does not have. With no header (crawlers) or after a click on the IT/EN switch it keeps the Italian page.",
+  "desc": "Runs on / only. It reads Accept-Language and the Referer, then either lets the Italian page through or redirects to /en/.",
   "where": "netlify/edge-functions/language.mjs",
   "refs": [
+   [
+    "Rules",
+    "specifications.md#8-site"
+   ],
    [
     "Test",
     "../tests/language.test.mjs"
@@ -354,9 +404,13 @@ const NODES = [
   "col": "netlify",
   "name": "Contact form",
   "tag": "Netlify Function",
-  "desc": "Receives the message of the form and sends it with Resend. Limits: 3 messages per IP in 10 minutes, in memory, and 30 a day overall, with a counter in Netlify Blobs that holds no personal data.",
+  "desc": "Answers on /api/contact: checks the fields, stops bots and floods, and sends the message with Resend. The limit per address lives in the memory of the function, the daily one in Netlify Blobs. It writes no log.",
   "where": "netlify/functions/contact.mjs",
   "refs": [
+   [
+    "Fields, answers and limits",
+    "specifications.md#9-contact-form"
+   ],
    [
     "Test",
     "../tests/contact.test.mjs"
@@ -368,8 +422,8 @@ const NODES = [
   "col": "netlify",
   "name": "Site",
   "tag": "static HTML, CSS and JS",
-  "desc": "Presentation page in Italian on /, with the English copy on /en/ generated at build time from the data-en attributes. It holds the installer links, the FAQ and the just-analytics script.",
-  "where": "site/ · scripts/site-en.mjs",
+  "desc": "Presentation page in Italian on /, with the English copy on /en/ generated at build time from the data-en attributes. It holds the link to the latest release, two demos, the FAQ, the contact form and the just-analytics script. Unknown addresses get a 404 page in the language of the path.\n\nnetlify.toml sets the security headers: a script or an address the CSP does not list is blocked.",
+  "where": "site/ · scripts/site-en.mjs · netlify.toml",
   "refs": [
    [
     "Site in CLAUDE.md",
@@ -378,11 +432,25 @@ const NODES = [
   ]
  },
  {
+  "id": "blobs",
+  "col": "netlify",
+  "name": "Netlify Blobs",
+  "tag": "store contact-messages",
+  "desc": "One key, daily: the day and how many messages it had. No personal data.",
+  "where": "netlify/functions/contact.mjs",
+  "refs": [
+   [
+    "Limits",
+    "specifications.md#9-contact-form"
+   ]
+  ]
+ },
+ {
   "id": "github",
   "col": "external",
   "name": "GitHub",
   "tag": "Releases · Actions",
-  "desc": "Actions run the tests, build the installers for the three systems and publish the release with its tag; they also deploy the site. Releases host the installers and tell the app which version is the latest.",
+  "desc": "Actions run the tests, build the installers for the three systems and publish the release with its tag; they also deploy the site. Releases host the installers and tell the app which version is the latest. The app never updates itself.",
   "where": ".github/workflows/",
   "refs": [
    [
@@ -392,6 +460,10 @@ const NODES = [
    [
     "Site",
     "../.github/workflows/site.yml"
+   ],
+   [
+    "Rollback",
+    "../.github/workflows/rollback.yml"
    ]
   ]
  },
@@ -400,12 +472,12 @@ const NODES = [
   "col": "external",
   "name": "Ollama library",
   "tag": "model download",
-  "desc": "The model comes from here, about 7 GB, downloaded once when the user asks for it. Then it stays in the Ollama model folder.",
+  "desc": "The model comes from here, downloaded once when the user asks for it. Then it stays in the Ollama model folder.",
   "where": "ollama.com",
   "refs": [
    [
-    "README",
-    "../README.md"
+    "System requirements",
+    "../README.md#-system-requirements"
    ]
   ]
  },
@@ -415,7 +487,7 @@ const NODES = [
   "name": "Resend",
   "tag": "email",
   "desc": "Delivers the contact form messages to the owner, in the product's email layout.",
-  "where": "env RESEND_API_KEY, CONTACT_TO, CONTACT_FROM",
+  "where": "env RESEND_API_KEY, CONTACT_TO, CONTACT_FROM, SYNTHETIC_TEST_TOKEN",
   "refs": [
    [
     "Variables",
@@ -428,7 +500,7 @@ const NODES = [
   "col": "external2",
   "name": "just-analytics",
   "tag": "site statistics",
-  "desc": "Counts the visits of the site without cookies, with the site id in the data-website-id attribute of the page. The desktop app sends no statistics.",
+  "desc": "Counts the visits of the site, with the site id in the data-website-id attribute of the page. The desktop app sends no statistics.",
   "where": "site/index.html",
   "refs": [
    [
@@ -461,13 +533,13 @@ const EDGES = [
  [
   "main",
   "engine",
-  "starts it, JSON lines",
+  "starts and stops it, JSON lines",
   true
  ],
  [
   "main",
   "ollama",
-  "starts and checks"
+  "starts, checks, asks for the model"
  ],
  [
   "engine",
@@ -496,6 +568,16 @@ const EDGES = [
  ],
  [
   "visitor",
+  "site",
+  "opens the other pages"
+ ],
+ [
+  "contact",
+  "blobs",
+  "daily counter"
+ ],
+ [
+  "visitor",
   "contact",
   "sends the form"
  ],
@@ -512,7 +594,7 @@ const EDGES = [
  [
   "github",
   "netlify",
-  "deploys the site"
+  "deploys, then tests the form"
  ]
 ];
 

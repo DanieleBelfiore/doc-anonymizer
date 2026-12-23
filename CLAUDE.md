@@ -2,6 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+- `docs/specifications.md`: how the product must behave (detection, files, messages, site, contact form), with the decisions and the open points. Read it before a review and before changing any behaviour, and update it in the same change.
+- `docs/runbook.md`: what to do when the app, a release, the site or its form breaks, and how to change each secret. Read it during a fault, and update it in the same change as a service, a secret, a workflow or the deploy. After a real fault add the line to its log.
+
 ## Commands
 
 ### Development
@@ -15,7 +18,7 @@ Local AI engine setup (one-time):
 brew install ollama                 # or download from ollama.com (Windows/Linux)
 ollama pull gemma4:e2b              # ~7.2GB, one-time
 ```
-`electron/ollama.js` spawns `ollama serve` automatically on app start if no instance is already running (reuses an existing one otherwise). The renderer polls `check-engine` and prompts the user to download the model if it's missing.
+`electron/ollama.js` spawns `ollama serve` automatically on app start, when a window opens again and on "Try again", if no instance is already running (reuses an existing one otherwise). The renderer polls `check-engine` and prompts the user to download the model if it's missing.
 
 Python engine setup (one-time):
 ```bash
@@ -64,7 +67,7 @@ npm run build:vite      # Build React frontend → dist/
 npm run build           # Full build: Vite + electron-builder → dist_electron/
 ```
 
-Production builds require two binaries in `resources/bin/`: the compiled Python sidecar (`engine-bin`) and the Ollama sidecar (`ollama`/`ollama.exe`). CI builds both (see `.github/workflows/release.yml`) — the Ollama binary is downloaded from the official GitHub releases and trimmed of CUDA/ROCm backends (CPU-only inference; this app doesn't use GPU acceleration), verified with a serve+health-check smoke test on each target OS.
+Production builds require two binaries in `resources/bin/`: the compiled Python sidecar (`engine-bin`) and the Ollama sidecar (`ollama`/`ollama.exe`). CI builds both (see `.github/workflows/release.yml`) — the Ollama binary is downloaded from the official GitHub releases and, on Linux and Windows, trimmed of the CUDA/ROCm backends (CPU inference); the macOS one is shipped whole and uses Metal (seen in the build log of version 1.6.3). It is verified with a serve+health-check smoke test on each target OS.
 
 For local production testing, build the Python sidecar manually:
 ```bash
@@ -82,7 +85,9 @@ No manual tags: every push to `main` runs `.github/workflows/release.yml` (excep
 - Work happens on `develop`, which runs no pipeline. `main` only receives pull requests from `develop`, when the owner wants a release.
 - The pull request runs the tests and the typecheck (`test` job). The merge to `main` builds and releases without running them again, so nothing reaches `main` without a pull request.
 - Merge with a merge commit or a rebase, never a squash: the version comes from the commit prefixes of `develop`.
-- The landing page (`site.yml`) deploys only when the merge reaches `main`.
+- Notes for the users: write `docs/releases/<version>.md` (`1.6.4.md`) before the merge, and the release shows them above the generated ones. Needed when users must do something, such as checking old copies: it is the only way to reach them.
+  - The number must be the one CI will compute, or the file is ignored: `git log --no-merges --format=%s <last tag>..HEAD | bash .github/scripts/next-version.sh <last tag>`.
+- The landing page (`site.yml`) deploys when the merge reaches `main`, or by hand from `main` (Actions → Site → Run workflow), needed after changing a Netlify variable.
 
 **The repository must stay public for these builds to stay free.**
 
@@ -102,7 +107,7 @@ No manual tags: every push to `main` runs `.github/workflows/release.yml` (excep
   - Every translatable element carries its English in `data-en` (inner HTML) or `data-en-<attribute>` (any attribute, e.g. `aria-label`, `alt`, `content`, `href`).
   - `site/en/index.html` and `site/en/404.html` are generated, never edited: `node scripts/site-en.mjs` (the Netlify build command) applies the English and translates the JSON-LD. It is gitignored, so run the script to preview `/en/` locally. JSON-LD text with no copy on the page goes in `LD_EN` in that script; the build fails on a missing one.
   - The IT/EN switch is a plain link between the two URLs, with hreflang in the `<head>` and in `site/sitemap.xml`. Asset paths stay root-absolute (`/styles/global.css`) so they load from `/en/` too. `tests/site-en.test.mjs` checks all of this.
-  - `/` follows the browser language: `netlify/edge-functions/language.mjs` redirects to `/en/` (302) when the first supported language in `Accept-Language` is English or none is supported. No header (crawlers) or a same-site `Referer` (a click on the IT/EN switch) keeps `/`. `tests/language.test.mjs` checks it.
+  - `/` follows the browser language through `netlify/edge-functions/language.mjs` (rules in `docs/specifications.md`, section 8). `tests/language.test.mjs` checks it.
   - New copy needs its `data-en` too: `tests/site.test.mjs` fails on visible text without one. The Italian sample documents in the demos carry `lang="it"` and stay Italian.
 - SEO/GEO files: `site/robots.txt`, `site/sitemap.xml` (update `lastmod` when the page changes), `site/llms.txt`, the JSON-LD in the `<head>` (its FAQPage mirrors the FAQ) and `site/og-image.jpg` (a 1200x630 screenshot of the hero).
 - `site/og-image-en.jpg` is the same screenshot of `/en/`, taken at 1440x756 and scaled to 1200x630 so the English title stays on two lines. The `/en/` meta tags and JSON-LD `image` / `screenshot` point to it through `data-en-content`.
@@ -130,10 +135,13 @@ React UI (renderer)  ──IPC──►  Electron main  ──spawn──►  Py
 - `start-anonymization` — spawns Python, streams `progress-update` / `warning-update` events back via `webContents.send`
 - `check-engine` — returns `{running, modelPresent, model}` for the Ollama sidecar
 - `pull-engine-model` — triggers model download, streams `engine-pull-progress` events
+- `start-engine` — starts the Ollama sidecar again after a failed start ("Try again")
+- `cancel-anonymization` — kills the running engine, returns `{cancelled}`
 - `open-folder` / `open-external` / `get-app-version`
 
 **Main → Ollama sidecar** (`electron/ollama.js`):
 - `ensureRunning()` on app start: probes `http://127.0.0.1:11434/api/tags`; reuses an already-running instance or spawns `ollama serve` (dev: PATH/common install paths; prod: `resources/bin/ollama`)
+- Its log goes nowhere (`stdio: 'ignore'`): a pipe nobody reads fills up and stops it
 - Stopped on `window-all-closed` / `before-quit`, only if this process spawned it
 - Model name configurable via `OLLAMA_MODEL` env var (default `gemma4:e2b`)
 
@@ -141,34 +149,42 @@ React UI (renderer)  ──IPC──►  Electron main  ──spawn──►  Py
 - Dev: `engine/venv/bin/python -m engine.processor`
 - Prod: compiled `resources/bin/engine-bin`
 - Receives `OLLAMA_HOST` / `OLLAMA_MODEL` env vars so the Python process talks to the same sidecar
-- Python communicates back exclusively via **newline-delimited JSON on stdout**: `{"status": "progress"|"completed"|"error"|"warning", ...}`; must call `sys.stdout.flush()` after each line.
+- Python communicates back exclusively via **newline-delimited JSON on stdout**: `{"status": "started"|"progress"|"completed"|"error"|"warning", ...}` (a warning with `"written": true` is about a copy that exists but needs a look, without it the file was skipped); must call `sys.stdout.flush()` after each line. `electron/engine-run.js` reads them, counts done and skipped files and decides success or error.
 
 **Python engine**:
 - `engine/llm_client.py` — `OllamaClient`: stdlib-only HTTP wrapper around Ollama's `/api/generate` (JSON mode, retries) and `/api/tags` (health/model checks)
-- `engine/anonymizer.py` — `DocumentAnonymizer`: sends document text to the local LLM with a PII-extraction prompt, resolves returned entity strings back to character offsets (whitespace-tolerant matching, plus regex safety nets for codice fiscale and date of birth), redacts
+- `engine/anonymizer.py` — `DocumentAnonymizer`: sends document text to the local LLM with a PII-extraction prompt, resolves returned entity strings back to character offsets (tolerant matching, plus regex safety nets for codice fiscale, date of birth, IBAN and email), redacts
 - `engine/processor.py` — `FolderProcessor`: iterates folder, dispatches to `_process_txt` / `_process_docx` / `_process_pdf`
 
 ## Key Design Rules
 
-**PII detection is LLM-only** — no spaCy, no Presidio, no rule-based mode selector. A single prompt (`engine/anonymizer.py:PROMPT_TEMPLATE`) asks the model for entities as JSON. There is no `default`/`aggressive` mode distinction anymore — the model handles context (e.g. distinguishing a person's name from a street named after them) that the old heuristic pipeline couldn't.
+What is personal data, what stays, the safety nets, the Italian-only limit and the offline rule are in `docs/specifications.md` (sections 3, 6, 7 and 11). Here is how the code gets there.
 
-**The prompt is few-shot + structured CoT, and both parts are load-bearing.** The model must fill an `"analysis"` field (candidate-by-candidate include/exclude reasoning) before `"entities"`, and the prompt carries three worked examples. Without them, the 2B model reproducibly returned zero entities on short single-sentence documents (verified 3/3, not sampling variance) — the long exclusion list over-suppressed everything when context was minimal. `analyze_and_filter` reads only `entities`; `analysis` is deliberately ignored. Don't "simplify" the prompt by stripping the examples or the analysis field. Also: `PROMPT_TEMPLATE` is a `%`-format string — any literal `%` added to the template (like the `IVA 22%%` example) must be escaped as `%%`, or every call dies with `TypeError: not enough arguments for format string`. Document text substituted in as the argument needs no escaping.
+**PII detection is LLM-only** — no spaCy, no Presidio. A single prompt (`engine/anonymizer.py:PROMPT_TEMPLATE`) asks the model for entities as JSON.
 
-**Detected entity types** (`VALID_TYPES` / `REPLACEMENTS` in `engine/anonymizer.py`): `PERSON`, `ADDRESS`, `PHONE`, `EMAIL`, `FISCAL_ID` (codice fiscale + partita IVA), `ORG`, `DATE_OF_BIRTH`, `IBAN`, `ID_DOCUMENT`, `LICENSE_PLATE`. Adding a new category means updating all three of `VALID_TYPES`, `REPLACEMENTS`, and the prompt's entity list + `NON segnalare MAI` exclusions in one place — they're not independently sourced.
+**The prompt is few-shot + structured CoT, and both parts are load-bearing.** The model must fill an `"analysis"` field (candidate-by-candidate include/exclude reasoning) before `"entities"`, and the prompt carries three worked examples. Without them, the 2B model reproducibly returned zero entities on short single-sentence documents (verified 3/3, not sampling variance) — the long exclusion list over-suppressed everything when context was minimal. `detect` reads only `entities`; `analysis` is deliberately ignored. Don't "simplify" the prompt by stripping the examples or the analysis field. Also: `PROMPT_TEMPLATE` is a `%`-format string — any literal `%` added to the template (like the `IVA 22%%` example) must be escaped as `%%`, or every call dies with `TypeError: not enough arguments for format string`. Document text substituted in as the argument needs no escaping.
 
-**Italian-only by design (for now)**: the constraint is architectural, not cosmetic — the prompt is written in Italian and instructs on Italian formats, the codice fiscale regex is an Italian-specific format, the date-of-birth safety net anchors on Italian labels ("Data Nascita", "nato il"), and ADDRESS detection keys on via/piazza/corso. The underlying model is multilingual, but on non-Italian documents the safety nets never fire and prompt guidance doesn't apply — results are untested and expected to be worse. Supporting another language means localizing the prompt + both regex nets together, then building a test corpus for it (see `scripts/generate_test_corpus.py`).
+**Adding an entity type** means updating all three of `VALID_TYPES`, `REPLACEMENTS` (both in `engine/anonymizer.py`), and the prompt's entity list + `NON segnalare MAI` exclusions in one place — they're not independently sourced. Then the table in section 6 of the specifications.
 
-**Regex safety nets** (`engine/anonymizer.py`): two categories get a deterministic backstop merged in alongside the LLM's own results, before overlap resolution. Both are narrow, deliberate exceptions to "LLM-only" — not a reopening of Presidio-style broad heuristics:
-- `_regex_fiscal_codes` / `_FISCAL_CODE_RE`: codice fiscale is a fixed, checksummable 16-char format. The LLM occasionally misses it outright even at `temperature=0` (CPU-quantized inference isn't perfectly deterministic run-to-run), so the regex alone is sufficient — no context needed.
-- `_regex_dates_of_birth` / `_DOB_LABEL_RE` + `_DATE_RE`: dates have no distinctive format of their own, so this one is label-anchored instead — it searches ±60 chars around a "Data Nascita" / "nato il" label (PDF text extraction doesn't preserve visual order, so the label can land before or after its date) and tags any date found there. Added after a real multi-date lab report (refertazione/richiesta/prelievo/firma dates alongside the actual birth date) reliably tricked the LLM into tagging the wrong date — verified reproducible, not sampling variance: the model got an isolated snippet with just the birth date right, but consistently missed it once surrounded by 3-4 other document dates. This is intentionally over-inclusive (it may tag non-birth dates near a coincidental label match too) — for a redaction tool, over-redacting a date is a much smaller cost than missing real PII.
+**Supporting another language** means localizing the prompt + the date and tax code nets together, then building a test corpus for it (see `scripts/generate_test_corpus.py`). The underlying model is multilingual, but on non-Italian documents only the email net fires and the prompt guidance doesn't apply.
 
-Don't extend either pattern to fuzzy judgment categories like `PERSON` or `ORG` — only to other cases with either a genuinely fixed format (like codice fiscale) or a reliable nearby label to anchor on (like date of birth).
+**Regex safety nets** (`engine/anonymizer.py`) are merged in alongside the LLM's own results, before overlap resolution:
+- `_FISCAL_CODE_RE`, `_IBAN_RE`, `_EMAIL_RE`: fixed formats, needed because CPU-quantized inference isn't perfectly deterministic run-to-run, even at `temperature=0`.
+- `_regex_dates_of_birth` / `_DOB_LABEL_RE` + `_BIRTHPLACE_RE` + `_DATE_RE`: anchored on the label because a date has no distinctive format. Added after a real multi-date lab report: the model got an isolated snippet right, but consistently missed the birth date once surrounded by 3-4 other document dates.
 
-**Offset resolution**: the LLM returns entity text, not reliable character offsets, and it tends to normalize whitespace when reproducing text (e.g. collapsing a column-layout PDF's `"BELFIORE   DANIELE"` into `"BELFIORE DANIELE"`). `DocumentAnonymizer._resolve_offsets` matches with whitespace runs in the LLM's string relaxed to `\s+` against the source (`_flexible_whitespace_pattern`) rather than an exact `str.find`, so this normalization doesn't silently drop real matches. It still finds every occurrence of each returned string (so a name mentioned twice gets redacted both times), and `_dedupe_overlaps` keeps the longest span on overlaps.
+**Two steps, `detect` then `locate`** (`engine/anonymizer.py`):
+- `detect(text)` asks the model, one call per part (`CHUNK_CHARS`). It returns strings, not reliable offsets.
+- `locate(text, raw)` maps those strings to offsets, adds the safety nets and merges the overlaps. It also returns what it could not redact (not in the text, unknown type): the processor reports them, never drop them in silence.
+- Keep them apart: a PDF runs `detect` page by page and `locate` once on the whole document, so a name found on one page is removed from all.
+- The model normalizes white space when reproducing text (a column-layout PDF's double spaces become one), so `_entity_pattern` never matches with an exact `str.find`.
 
-**PDF redaction**: always call `page.apply_redactions()` after `add_redact_annot` — this physically removes data from the PDF stream.
+**DOCX**: `_process_docx` works on the XML of every part, not on python-docx paragraphs, which leave out links, text boxes and nested tables and repeat merged cells.
 
-**Offline constraint**: no data leaves the machine. The LLM call is local HTTP to `127.0.0.1:11434` (Ollama), never a network request. The model itself is downloaded once (user-triggered, via `pull-engine-model`) and cached under Ollama's local model store afterwards.
+**PDF redaction**:
+- Boxes come from the characters (`rawdict`), so they follow the offsets. `page.search_for` finds parts of words and is silent when it finds none.
+- Always call `page.apply_redactions()` after `add_redact_annot`: this physically removes data from the PDF stream.
+
+**Model storage**: the model is downloaded once (user-triggered, via `pull-engine-model`) and cached under Ollama's local model store.
 
 **Known limitation / debugging approach**: not every apparent miss is LLM non-determinism — some are reproducible bugs. Before assuming "the model just got unlucky," call `OllamaClient.generate_json` directly with the exact input 2-3 times: if the wrong (or missing) result repeats consistently, it's a prompt gap worth fixing (e.g. the LICENSE_PLATE/DATE_OF_BIRTH type-confusion caught this way — a plate near a "nato il" label was reliably mistagged as a date, 3/3 runs, fixed by an explicit prompt disambiguation), not something a retry or a temperature tweak will paper over. Also test any suspected date/offset issue on both the full document (where multiple similar values compete for the same label) and an isolated snippet — a document that fails whole but succeeds isolated points at context-crowding, not a fundamental misunderstanding.
 

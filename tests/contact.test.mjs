@@ -184,3 +184,36 @@ test('a synthetic test still counts against the rate limit and the daily cap', a
   assert.equal((await handle(...post({}, synthetic))).status, 429);
   assert.equal(sent.length, 3);
 });
+
+test('attempts made while blocked do not extend the wait', async () => {
+  const { handle, clock } = setup();
+  for (let i = 0; i < 3; i++) await handle(...post({}));
+  for (clock.t = 60_000; clock.t < 10 * 60_000; clock.t += 60_000) assert.equal((await handle(...post({}))).status, 429);
+  clock.t = 10 * 60_000;
+  assert.equal((await handle(...post({}))).status, 200);
+});
+
+test('without JavaScript the answer is in the language of the page', async () => {
+  const { handle } = setup();
+  const answer = async (fields) => (await handle(...post(fields, { json: false, ip: JSON.stringify(fields) }))).text();
+  const it = await answer({ lang: 'it' });
+  assert.match(it, /lang="it"[\s\S]*Messaggio inviato[\s\S]*href="\/"/);
+  const en = await answer({ lang: 'en' });
+  assert.match(en, /lang="en"[\s\S]*Message sent[\s\S]*href="\/en\/"/);
+  assert.match(await answer({ lang: 'en', email: 'bad' }), /Check your name, email and message/);
+  const index = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.match(index, /<input type="hidden" name="lang" value="it" data-en-value="en">/);
+});
+
+test('the answers without JavaScript are the ones of the page', async () => {
+  const main = readFileSync(new URL('../site/main.js', import.meta.url), 'utf8');
+  const { handle } = setup();
+  for (const lang of ['it', 'en']) {
+    const sent = [{}, { email: 'bad' }, {}, {}]; // ok, invalid, ok, limited
+    const answers = [];
+    for (const fields of sent) answers.push(await (await handle(...post({ lang, ...fields }, { json: false, ip: lang }))).text());
+    answers.push(await (await setup({ env: {} }).handle(...post({ lang }, { json: false }))).text());
+    assert.equal(new Set(answers).size, 4);
+    for (const html of answers) assert.ok(main.includes(html.match(/<p>([^<]*)<\/p>/)[1]), html);
+  }
+});

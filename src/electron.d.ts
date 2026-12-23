@@ -1,5 +1,6 @@
 export interface ProgressData {
-  status: 'progress';
+  /** A file is starting, or its copy was written. */
+  status: 'started' | 'progress';
   current: number;
   total: number;
   percentage: number;
@@ -10,6 +11,14 @@ export interface WarnData {
   status: 'warning';
   file: string;
   error: string;
+  /** The copy was written, but this is for the user to check. Absent: the file was skipped. */
+  written?: boolean;
+}
+
+export interface RunResult {
+  done: number;
+  skipped: number;
+  title: string;
 }
 
 export interface EngineStatus {
@@ -36,13 +45,14 @@ type PullProgressHandler = (event: unknown, value: PullProgressData) => void;
 
 export interface IElectronAPI {
   selectFolder: () => Promise<string | null>;
-  startAnonymization: (params: { inputPath: string; outputPath: string }) => Promise<{ success: boolean }>;
+  startAnonymization: (params: { inputPath: string; outputPath: string }) => Promise<RunResult>;
   cancelAnonymization: () => Promise<{ cancelled: boolean }>;
   openFolder: (path: string) => Promise<void>;
   getAppVersion: () => Promise<string>;
   openExternal: (url: string) => Promise<void>;
 
   checkEngine: () => Promise<EngineStatus>;
+  startEngine: () => Promise<void>;
   pullEngineModel: () => Promise<{ success: boolean; model: string }>;
   onEnginePullProgress: (callback: PullProgressCallback) => PullProgressHandler;
   offEnginePullProgress: (handler: PullProgressHandler) => void;

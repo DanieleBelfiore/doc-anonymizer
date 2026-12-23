@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 const ollama = require('./ollama');
+const { followRun } = require('./engine-run');
 
 // Set the application name for the OS
 app.setName('Doc Anonymizer');
@@ -32,6 +33,10 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+  });
+  // On macOS the app outlives its window: messages of a run must not reach a closed one.
+  mainWindow.on('closed', () => {
+    mainWindow = null;
   });
 
   if (!app.isPackaged) {
@@ -76,11 +81,9 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
-  createWindow();
-
-  // Kick off the Ollama sidecar in the background. The renderer queries
-  // `check-engine` to know when it's ready; we don't block window creation.
+// Kick off the Ollama sidecar in the background. The renderer queries
+// `check-engine` to know when it's ready; we don't block window creation.
+function startOllama() {
   ollama.ensureRunning({ packaged: app.isPackaged })
     .then(({ started, pid }) => {
       console.log(`[ollama-sidecar] ready (we_spawned=${started}${pid ? ` pid=${pid}` : ''})`);
@@ -88,24 +91,31 @@ app.whenReady().then(() => {
     .catch(err => {
       console.error('[ollama-sidecar] failed to start:', err.message);
     });
+}
+
+function stopEngines() {
+  // Its 'close' event clears activePythonProcess.
+  if (activePythonProcess) activePythonProcess.kill();
+  ollama.stop();
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  startOllama();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length > 0) return;
+    createWindow();
+    startOllama(); // closing the last window stopped it
   });
 });
 
 app.on('window-all-closed', () => {
-  if (activePythonProcess) {
-    activePythonProcess.kill();
-    activePythonProcess = null;
-  }
-  ollama.stop();
+  stopEngines();
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => {
-  ollama.stop();
-});
+app.on('before-quit', stopEngines);
 
 // IPC Handlers
 ipcMain.handle('select-folder', async () => {
@@ -124,104 +134,71 @@ ipcMain.handle('start-anonymization', async (event, { inputPath, outputPath }) =
   if (!path.isAbsolute(safeInput) || !path.isAbsolute(safeOutput)) throw new Error('Invalid paths');
   if (safeInput === safeOutput) throw new Error('Input and output folders must be different');
 
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const settle = (fn, val) => { if (!settled) { settled = true; fn(val); } };
+  let pythonExecutable;
+  let extraArgs = [];
 
-    // Native completion popup with a shortcut to the results. Guarded so the
-    // two success paths ('completed' on stdout and exit code 0) can't both
-    // trigger it.
-    let completionDialogShown = false;
-    const showCompletionDialog = () => {
-      if (completionDialogShown || !mainWindow) return;
-      completionDialogShown = true;
-      dialog.showMessageBox(mainWindow, {
-        type: 'info',
-        title: 'Anonymization complete',
-        message: 'Anonymization complete',
-        detail: 'All documents have been processed.',
-        buttons: ['Open Folder', 'Close'],
-        defaultId: 0,
-        cancelId: 1,
-      }).then(({ response }) => {
-        if (response === 0) shell.openPath(safeOutput);
-      });
-    };
+  if (app.isPackaged) {
+    const binaryName = process.platform === 'win32' ? 'engine-bin.exe' : 'engine-bin';
+    pythonExecutable = path.join(process.resourcesPath, 'bin', binaryName);
+    extraArgs = ['--input', safeInput, '--output', safeOutput];
+  } else {
+    pythonExecutable = process.platform === 'win32'
+      ? path.join(__dirname, '../engine/venv/Scripts/python.exe')
+      : path.join(__dirname, '../engine/venv/bin/python');
+    extraArgs = ['-m', 'engine.processor', '--input', safeInput, '--output', safeOutput];
+  }
 
-    let pythonExecutable;
-    let extraArgs = [];
+  const rootPath = path.join(__dirname, '..');
+  const env = {
+    ...process.env,
+    PYTHONPATH: rootPath,
+    PYTHONUNBUFFERED: '1',
+    LANG: 'en_US.UTF-8',
+    LC_ALL: 'en_US.UTF-8',
+    OLLAMA_HOST: `http://${ollama.HOST}:${ollama.PORT}`,
+    OLLAMA_MODEL: ollama.DEFAULT_MODEL,
+  };
 
-    if (app.isPackaged) {
-      const binaryName = process.platform === 'win32' ? 'engine-bin.exe' : 'engine-bin';
-      pythonExecutable = path.join(process.resourcesPath, 'bin', binaryName);
-      extraArgs = ['--input', safeInput, '--output', safeOutput];
-    } else {
-      pythonExecutable = process.platform === 'win32'
-        ? path.join(__dirname, '../engine/venv/Scripts/python.exe')
-        : path.join(__dirname, '../engine/venv/bin/python');
-      extraArgs = ['-m', 'engine.processor', '--input', safeInput, '--output', safeOutput];
-    }
+  const pythonProcess = spawn(pythonExecutable, extraArgs, { env });
+  activePythonProcess = pythonProcess;
+  cancelRequested = false;
 
-    const rootPath = path.join(__dirname, '..');
-    const env = {
-      ...process.env,
-      PYTHONPATH: rootPath,
-      PYTHONUNBUFFERED: '1',
-      LANG: 'en_US.UTF-8',
-      LC_ALL: 'en_US.UTF-8',
-      OLLAMA_HOST: `http://${ollama.HOST}:${ollama.PORT}`,
-      OLLAMA_MODEL: ollama.DEFAULT_MODEL,
-    };
-
-    const pythonProcess = spawn(pythonExecutable, extraArgs, { env });
-    activePythonProcess = pythonProcess;
-    cancelRequested = false;
-
-    pythonProcess.stdout.on('data', (data) => {
-      const lines = data.toString().split('\n');
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const message = JSON.parse(line);
-          if (message.status === 'progress') {
-            if (mainWindow) mainWindow.webContents.send('progress-update', message);
-          } else if (message.status === 'warning') {
-            if (mainWindow) mainWindow.webContents.send('warning-update', message);
-          } else if (message.status === 'completed') {
-            settle(resolve, { success: true });
-            showCompletionDialog();
-          } else if (message.status === 'error') {
-            settle(reject, new Error(message.message));
-          }
-        } catch (e) {
-          // non-JSON stdout line — ignore
-        }
-      }
-    });
-
-    pythonProcess.stderr.on('data', (data) => {
-      console.error(`Python stderr: ${data}`);
-    });
-
-    pythonProcess.on('error', (err) => {
-      settle(reject, err);
-    });
-
-    pythonProcess.on('close', (code) => {
-      activePythonProcess = null;
-      if (cancelRequested) {
-        // Renderer-initiated cancel: distinguishable from a real failure so
-        // the UI can reset silently instead of showing an error banner.
-        settle(reject, new Error('cancelled'));
-      } else if (code === 0) {
-        settle(resolve, { success: true });
-        showCompletionDialog();
-      } else {
-        settle(reject, new Error(`Python process exited with code ${code}`));
-      }
-    });
+  pythonProcess.stderr.on('data', (data) => {
+    console.error(`Python stderr: ${data}`);
   });
+  pythonProcess.on('close', () => {
+    activePythonProcess = null;
+  });
+
+  const send = (channel) => (message) => {
+    if (mainWindow) mainWindow.webContents.send(channel, message);
+  };
+  const result = await followRun(pythonProcess, {
+    onProgress: send('progress-update'),
+    onWarning: send('warning-update'),
+    isCancelled: () => cancelRequested,
+  });
+  showCompletionDialog(result, safeOutput);
+  return result;
 });
+
+// Native completion popup, with a shortcut to the results when there are any.
+function showCompletionDialog({ done, skipped, title }, outputPath) {
+  if (!mainWindow) return;
+  dialog.showMessageBox(mainWindow, {
+    type: skipped > 0 ? 'warning' : 'info',
+    title,
+    message: title,
+    detail: skipped > 0
+      ? `${skipped} file${skipped > 1 ? 's' : ''} skipped. The reasons are in the app.`
+      : 'All documents have been processed.',
+    buttons: done > 0 ? ['Open Folder', 'Close'] : ['Close'],
+    defaultId: 0,
+    cancelId: done > 0 ? 1 : 0,
+  }).then(({ response }) => {
+    if (done > 0 && response === 0) shell.openPath(outputPath);
+  });
+}
 
 // Kill the running anonymization, if any. Already-written output files are
 // left in place; the file being processed at kill time is simply not written.
@@ -244,6 +221,8 @@ ipcMain.handle('check-engine', async () => {
   const modelPresent = running ? await ollama.hasModel(ollama.DEFAULT_MODEL) : false;
   return { running, modelPresent, model: ollama.DEFAULT_MODEL };
 });
+
+ipcMain.handle('start-engine', startOllama);
 
 // Trigger model download. Streams progress chunks to renderer via
 // `engine-pull-progress`. Resolves when the pull completes successfully.

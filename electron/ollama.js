@@ -19,7 +19,10 @@ const BASE_URL = `http://${HOST}:${PORT}`;
 const DEFAULT_MODEL = process.env.OLLAMA_MODEL || 'gemma4:e2b';
 
 let sidecarProcess = null;
-let weSpawnedIt = false;
+let lastExit = Promise.resolve(); // settles when the last one we stopped is gone
+let closing = false;
+let stops = 0;
+let lastStart = Promise.resolve();
 
 function bundledBinaryPath() {
   const name = process.platform === 'win32' ? 'ollama.exe' : 'ollama';
@@ -60,6 +63,7 @@ async function httpGetJson(urlPath, { timeoutMs = 2000 } = {}) {
 }
 
 async function isHealthy() {
+  if (closing) return false; // it still answers, not for long
   try {
     await httpGetJson('/api/tags', { timeoutMs: 1500 });
     return true;
@@ -81,7 +85,7 @@ async function hasModel(modelName = DEFAULT_MODEL) {
 /**
  * Stream model download progress. `onProgress` is called with the parsed JSON
  * chunks emitted by Ollama's /api/pull endpoint (newline-delimited JSON).
- * Resolves when the stream closes with status === 'success'.
+ * Resolves when the stream closes with status === 'success', rejects with Ollama's own reason.
  */
 async function pullModel(modelName = DEFAULT_MODEL, onProgress = () => {}) {
   const res = await fetch(`${BASE_URL}/api/pull`, {
@@ -90,7 +94,8 @@ async function pullModel(modelName = DEFAULT_MODEL, onProgress = () => {}) {
     body: JSON.stringify({ model: modelName, stream: true }),
   });
   if (!res.ok || !res.body) {
-    throw new Error(`pull failed: HTTP ${res.status}`);
+    const { error } = await res.json().catch(() => ({}));
+    throw new Error(error || `HTTP ${res.status}`);
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -98,7 +103,9 @@ async function pullModel(modelName = DEFAULT_MODEL, onProgress = () => {}) {
   let lastStatus = null;
 
   while (true) {
-    const { value, done } = await reader.read();
+    const { value, done } = await reader.read().catch(() => {
+      throw new Error('the local AI engine stopped');
+    });
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
 
@@ -107,17 +114,20 @@ async function pullModel(modelName = DEFAULT_MODEL, onProgress = () => {}) {
       const line = buffer.slice(0, nl).trim();
       buffer = buffer.slice(nl + 1);
       if (!line) continue;
+      let msg;
       try {
-        const msg = JSON.parse(line);
-        lastStatus = msg.status || lastStatus;
-        onProgress(msg);
+        msg = JSON.parse(line);
       } catch {
-        // ignore malformed chunk
+        continue; // ignore malformed chunk
       }
+      // Halfway through, Ollama reports a failure as a line of the stream.
+      if (msg.error) throw new Error(msg.error);
+      lastStatus = msg.status || lastStatus;
+      onProgress(msg);
     }
   }
   if (lastStatus !== 'success') {
-    throw new Error(`pull ended without success: ${lastStatus}`);
+    throw new Error(`ended without success: ${lastStatus}`);
   }
 }
 
@@ -128,10 +138,22 @@ async function pullModel(modelName = DEFAULT_MODEL, onProgress = () => {}) {
  * Otherwise spawns one and waits up to `timeoutMs` for /api/tags to respond.
  * Throws if the binary cannot be found or the server never becomes healthy.
  */
-async function ensureRunning({ packaged = false, timeoutMs = 30000 } = {}) {
+function ensureRunning(options) {
+  // One at a time: the app start, a reopened window and "Try again" can overlap.
+  const asked = stops;
+  const start = lastStart.then(() => startServer(asked, options));
+  lastStart = start.catch(() => {});
+  return start;
+}
+
+async function startServer(asked, { packaged = false, timeoutMs = 30000 } = {}) {
+  // One that is closing still answers: do not take it for a running server.
+  await lastExit;
   if (await isHealthy()) {
     return { started: false };
   }
+  // The window closed while this start was waiting.
+  if (stops !== asked) throw new Error('ollama stopped before it was ready');
 
   const binary = findBinary({ packaged });
   // `ollama serve` honors OLLAMA_HOST. Force the default to keep the renderer
@@ -142,7 +164,8 @@ async function ensureRunning({ packaged = false, timeoutMs = 30000 } = {}) {
   try {
     proc = spawn(binary, ['serve'], {
       env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      // Never 'pipe': nobody reads the log, and a full pipe stops Ollama.
+      stdio: 'ignore',
       detached: false,
     });
   } catch (err) {
@@ -150,38 +173,54 @@ async function ensureRunning({ packaged = false, timeoutMs = 30000 } = {}) {
   }
 
   sidecarProcess = proc;
-  weSpawnedIt = true;
 
+  const forget = () => {
+    if (sidecarProcess === proc) sidecarProcess = null;
+  };
   proc.on('error', (err) => {
+    forget();
     console.error('[ollama-sidecar] spawn error:', err.message);
   });
   proc.on('exit', (code, signal) => {
-    if (sidecarProcess === proc) {
-      sidecarProcess = null;
-      weSpawnedIt = false;
-    }
+    forget();
     console.error(`[ollama-sidecar] exited code=${code} signal=${signal}`);
   });
 
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await isHealthy()) {
+    const healthy = await isHealthy();
+    if (sidecarProcess !== proc) throw new Error('ollama stopped before it was ready');
+    if (healthy) {
       return { started: true, pid: proc.pid };
     }
     await new Promise(r => setTimeout(r, 500));
   }
 
-  // Health-check never succeeded — clean up and fail.
-  stop();
+  // Health-check never succeeded — clean up and fail. Not stop(): a new try may be waiting.
+  endServer();
   throw new Error('ollama sidecar did not become healthy within timeout');
 }
 
 function stop() {
-  if (sidecarProcess && weSpawnedIt) {
-    try { sidecarProcess.kill('SIGTERM'); } catch { /* ignore */ }
-    sidecarProcess = null;
-    weSpawnedIt = false;
-  }
+  stops += 1;
+  endServer();
+}
+
+function endServer() {
+  const proc = sidecarProcess;
+  if (!proc) return;
+  sidecarProcess = null;
+  closing = true;
+  // The next start waits for the end, so it must always come.
+  const force = setTimeout(() => proc.kill('SIGKILL'), 3000);
+  lastExit = new Promise((resolve) => {
+    proc.once('exit', resolve);
+    proc.once('error', resolve); // it never started
+  }).then(() => {
+    clearTimeout(force);
+    closing = false;
+  });
+  proc.kill('SIGTERM');
 }
 
 module.exports = {

@@ -97,3 +97,16 @@ test('robots.txt allows AI crawlers and points to the sitemap; sitemap and llms.
 test('the footer links to LinkedIn in a new tab', () => {
   assert.match(body, /<a class="li-link" href="https:\/\/www\.linkedin\.com\/in\/danielebelfiore" target="_blank" rel="noopener" aria-label="LinkedIn"><svg class="li"/);
 });
+
+test('site, llms.txt and README ask for the same computer', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  const texts = {
+    'JSON-LD': head.match(/"operatingSystem": "([^"]*)"/)[1],
+    FAQ: body.match(/Che computer serve\?[\s\S]*?<\/details>/)[0],
+    'llms.txt': read('site/llms.txt'),
+    README: read('README.md'),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    for (const version of [/macOS 14/, /22H2/, /Ubuntu 26\.04/]) assert.match(text, version, name);
+  }
+});

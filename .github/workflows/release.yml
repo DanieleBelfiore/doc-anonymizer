@@ -162,6 +162,10 @@ jobs:
             # choco installs to a fixed path; PATH refresh not reliable in bash
             TESS_BIN="C:/Program Files/Tesseract-OCR/tesseract.exe"
             TESS_DATA="C:/Program Files/Tesseract-OCR/tessdata"
+            # The Chocolatey package has English only, the engine reads Italian.
+            curl --max-time 120 -fsSL -o "$TESS_DATA/ita.traineddata" \
+              "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/ita.traineddata"
+            sha256sum "$TESS_DATA/ita.traineddata" | grep -q b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827
             TESS_BIN_ARG="${TESS_BIN};."
             TESS_DATA_ARG="${TESS_DATA};tessdata"
           else
@@ -183,6 +187,9 @@ jobs:
 
           echo "Tesseract binary: $TESS_BIN"
           echo "Tessdata dir: $TESS_DATA"
+          # Reads a picture with the files about to be bundled: without Italian every scanned PDF is skipped.
+          "$TESS_BIN" image.png stdout -l ita --tessdata-dir "$TESS_DATA" > "$RUNNER_TEMP/ocr.txt"
+          grep -q Anonymizer "$RUNNER_TEMP/ocr.txt"
 
           pyinstaller --noconfirm --onefile --console --name "engine-bin" \
             --add-binary "$TESS_BIN_ARG" \
@@ -301,6 +308,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Download installers
         uses: actions/download-artifact@v8
         with:
@@ -315,8 +325,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
+          # Notes written by hand for this version, if any, go above the generated ones.
+          NOTES="docs/releases/$VERSION.md"
+          [ -f "$NOTES" ] || NOTES=/dev/null
           gh release create "v$VERSION" installers/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "$VERSION" \
+            --notes-file "$NOTES" \
             --generate-notes

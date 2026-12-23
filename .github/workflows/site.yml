@@ -14,6 +14,8 @@ on:
       - "package-lock.json"
   pull_request:
     paths: *site
+  # By hand (Actions → Site → Run workflow): publishes main again, for a changed Netlify variable.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -40,7 +42,8 @@ jobs:
   # The tests ran on the pull request: main only receives PRs from develop.
   # `netlify build` runs without the token: it reaches only the upload.
   deploy:
-    if: github.event_name == 'push'
+    # Only main, also by hand: develop holds work not released yet.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

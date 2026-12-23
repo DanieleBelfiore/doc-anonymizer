@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Local AI engine (Ollama) lifecycle
   checkEngine: () => ipcRenderer.invoke('check-engine'),
+  startEngine: () => ipcRenderer.invoke('start-engine'),
   pullEngineModel: () => ipcRenderer.invoke('pull-engine-model'),
   onEnginePullProgress: (callback) => {
     const handler = (_event, value) => callback(value);
