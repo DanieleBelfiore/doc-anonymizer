@@ -292,7 +292,7 @@
       <div class="link">same merge, separate workflow</div>
       <div class="step"><span class="pill">main: site</span><p><code>site.yml</code> generates <code>/en/</code>, checks the Netlify variables, deploys pages and functions, then sends a test message through the form. It can also be started by hand, on <code>main</code> only.</p></div>
     </div>
-    <p class="note">Commit prefixes, branches and why the repository stays public: "Release" in <a href="../CLAUDE.md#release">CLAUDE.md</a>. Going back to an earlier version of the site (<code>rollback.yml</code>) or of the app: <a href="runbook.md">runbook.md</a>.</p>
+    <p class="note">Commit prefixes, branches and why the repository stays public: "Release" in <a href="../.claude/rules/release.md#release">release.md</a>. Going back to an earlier version of the site (<code>rollback.yml</code>) or of the app: <a href="runbook.md">runbook.md</a>.</p>
   </section>
 
     </main>
@@ -340,8 +340,8 @@ const NODES = [
   "where": "electron/main.js · electron/preload.js · electron/engine-run.js",
   "refs": [
    [
-    "Architecture in CLAUDE.md",
-    "../CLAUDE.md"
+    "App code notes",
+    "../.claude/rules/app.md"
    ]
   ]
  },
@@ -359,7 +359,7 @@ const NODES = [
    ],
    [
     "Engine code notes",
-    "../CLAUDE.md"
+    "../.claude/rules/engine.md"
    ]
   ]
  },
@@ -377,7 +377,7 @@ const NODES = [
    ],
    [
     "Ollama sidecar",
-    "../CLAUDE.md"
+    "../.claude/rules/app.md"
    ]
   ]
  },
@@ -426,8 +426,8 @@ const NODES = [
   "where": "site/ · scripts/site-en.mjs · netlify.toml",
   "refs": [
    [
-    "Site in CLAUDE.md",
-    "../CLAUDE.md"
+    "Site code notes",
+    "../.claude/rules/site.md"
    ]
   ]
  },
@@ -504,8 +504,8 @@ const NODES = [
   "where": "site/index.html",
   "refs": [
    [
-    "Analytics in CLAUDE.md",
-    "../CLAUDE.md"
+    "Analytics code notes",
+    "../.claude/rules/site.md"
    ]
   ]
  }

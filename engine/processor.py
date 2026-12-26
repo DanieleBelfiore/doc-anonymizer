@@ -257,8 +257,8 @@ class FolderProcessor:
         Calling the model per-paragraph fed it isolated, often very short
         strings — a doc with headers or single-line table cells hits a real
         failure mode where the model reliably returns zero entities on minimal
-        input (verified, not sampling variance). See CLAUDE.md's "Known
-        limitation" note.
+        input (verified, not sampling variance). See "Known
+        limitation" in .claude/rules/engine.md.
 
         It works on the XML of every part (body, headers, footers, notes,
         comments), not on python-docx paragraphs: those leave out links, text

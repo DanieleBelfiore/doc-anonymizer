@@ -44,13 +44,13 @@ The most serious fault: the copies are made to be shared.
 2. A known limit? Pictures in a DOCX, small pictures in a PDF, file names: [open points](specifications.md#12-open-points). Documents not in Italian: [section 6](specifications.md#italian-only).
 3. Otherwise reproduce it with the invented page. It needs Ollama, the model and the Python environment ("Development" in [CLAUDE.md](../CLAUDE.md#development)). With `ollama serve` running and the page alone in `/tmp/doc-in`, from the repo root:
    - `engine/venv/bin/python -m engine.processor --input /tmp/doc-in --output /tmp/doc-out`
-4. Run it three times. Always missed: a gap in the prompt or in the code. Now and then: the model varies, and a safety net helps only for data with a fixed format. More in "Known limitation", [CLAUDE.md](../CLAUDE.md#key-design-rules).
+4. Run it three times. Always missed: a gap in the prompt or in the code. Now and then: the model varies, and a safety net helps only for data with a fixed format. More in "Known limitation", [engine.md](../.claude/rules/engine.md#key-design-rules).
 
 **Fix**
 1. An earlier version did it right, and many documents are touched? Take the bad version back first ([section 5](#a-bad-version-is-out)).
 2. Add a test with the invented data in `tests/engine/`, correct `engine/`, release a new version.
 3. Check: the invented page comes out clean three times and `scripts/verify_test_corpus.py` passes (how to run it is at its top).
-4. Tell who reported it, and everybody else in the notes of the release ([how](../CLAUDE.md#release)), with the documents to check again. There is no list of users: the notes and the "New version available" link, shown when the app starts, are the only channels.
+4. Tell who reported it, and everybody else in the notes of the release ([how](../.claude/rules/release.md#release)), with the documents to check again. There is no list of users: the notes and the "New version available" link, shown when the app starts, are the only channels.
 
 ## 4. The local AI does not work
 It happens on the user's computer: these are the steps to send them. The documents are not at risk, because no copy is written without the model.
@@ -89,7 +89,7 @@ It happens on the user's computer: these are the steps to send them. The documen
 2. Check which version the site and the app offer now. Expected: the last good one. If not, run the command above on the good tag, with `--latest` in place of `--prerelease`.
    - `gh api repos/DanieleBelfiore/doc-anonymizer/releases/latest --jq .tag_name`
 3. Who already installed it keeps it: the app never updates itself and never proposes an older version. They install the good one by hand.
-4. Correct the code on `develop` and release ("Release" in [CLAUDE.md](../CLAUDE.md#release)). The new version gets a higher number and becomes the latest by itself.
+4. Correct the code on `develop` and release ("Release" in [release.md](../.claude/rules/release.md#release)). The new version gets a higher number and becomes the latest by itself.
 5. Check: install it on each system, run it on `test_input/`, open the copies of a PDF, a scan and a DOCX.
 6. Tell: write in the notes of the bad version what is wrong and which one to use.
 

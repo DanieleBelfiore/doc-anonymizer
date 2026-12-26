@@ -12,7 +12,7 @@ What is elsewhere:
 
 | What | Where |
 |---|---|
-| Commands, conventions, release process, traps in the prompt and in the code | `CLAUDE.md` |
+| Commands, conventions, release process, traps in the prompt and in the code | `CLAUDE.md` and the rule of each area in `.claude/rules/` |
 | Parts, flows, data, messages between the parts | `docs/architecture.html` |
 | What to do when it breaks, secrets, accounts | `docs/runbook.md` |
 | Look, and the style of the app copy | `DESIGN.md` |
@@ -308,7 +308,7 @@ Code: `netlify/functions/contact.mjs`, `site/main.js`, `site/index.html`.
 - The app never updates itself. If the check fails, the user sees nothing.
 - The current version is always in the footer.
 
-When a release is published and how its number is chosen are in `CLAUDE.md`.
+When a release is published and how its number is chosen are in `.claude/rules/release.md`.
 
 Code: `src/App.tsx`, `package.json`, `.github/workflows/release.yml`.
 

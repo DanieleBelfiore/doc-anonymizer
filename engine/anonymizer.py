@@ -4,7 +4,7 @@ Replaces the previous Presidio + spaCy pipeline. The model (default
 `gemma4:e2b` via Ollama) returns PII entity strings as JSON; we resolve
 character offsets locally with whitespace-tolerant matching (the model
 normalizes whitespace when reproducing text), plus regex safety nets for
-codice fiscale, date of birth, IBAN and email. See CLAUDE.md "Key Design Rules".
+codice fiscale, date of birth, IBAN and email. See .claude/rules/engine.md.
 """
 
 from __future__ import annotations
